@@ -37,11 +37,13 @@ app.set('trust proxy', true);
 app.use((req, res, next) => {
   estatisticas.requisicoes++;
   estatisticas.ativas++;
-  res.on('finish', () => { estatisticas.ativas = Math.max(0, estatisticas.ativas - 1); });
+  res.on('finish', () => {
+    estatisticas.ativas = Math.max(0, estatisticas.ativas - 1);
+    logAcesso(`${req.method} ${req.originalUrl} -> ${res.statusCode}`);
+  });
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-store');
-  logAcesso(`${req.method} ${req.originalUrl}`);
   next();
 });
 app.use(express.json({ limit: '5mb' }));
