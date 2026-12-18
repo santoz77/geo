@@ -8,7 +8,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 
-const { ler, salvar, DIR } = require('./lib/store');
+const { ler, salvar, acesso, DIR } = require('./lib/store');
 const auth = require('./lib/auth');
 const sat = require('./lib/sat');
 const sync = require('./lib/sync');
@@ -99,7 +99,7 @@ app.get('/api/saude', async (req, res) => {
 });
 
 app.get('/api/acesso', (req, res) => {
-  const cfg = ler('acesso-token.json', {}) || {};
+  const cfg = acesso();
   res.json({ ativo: !!(cfg && cfg.ativo) });
 });
 
@@ -161,7 +161,7 @@ app.all('/api/link', (req, res) => {
     if (m) url = m[1].replace(/[\/.]+$/, '');
     fixo = /LINK FIXO/i.test(txt);
   } catch (_) {}
-  const cfg = ler('acesso-token.json', {}) || {};
+  const cfg = acesso();
   if (url && cfg.ativo && cfg.token) {
     if (!/[/?]$/.test(url)) url += '/';
     url += (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(String(cfg.token));
