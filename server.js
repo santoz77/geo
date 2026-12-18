@@ -47,6 +47,11 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '5mb' }));
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') return erro(res, 400, 'JSON invalido.');
+  if (err && err.type === 'entity.too.large') return erro(res, 413, 'Requisicao grande demais.');
+  return next(err);
+});
 app.use(auth);
 
 function erro(res, status, msg) { res.status(status).json({ erro: msg }); }
@@ -255,13 +260,29 @@ app.get('*', (req, res) => {
   res.sendFile(arquivo);
 });
 
+// Rota API desconhecida: JSON 404 (evita cair no estatico/HTML).
+app.all('/api/*', (req, res) => erro(res, 404, 'Endpoint nao encontrado.'));
+
 app.use((err, req, res, next) => {
   logAcesso('ERRO ' + (err && err.message));
   if (!res.headersSent) erro(res, 502, String(err && err.message || err));
 });
 
-app.listen(PORTA, '0.0.0.0', () => {
+const servidor = app.listen(PORTA, '0.0.0.0', () => {
   console.log(`GeoBusca Online ouvindo em 0.0.0.0:${PORTA} (dados em ${DIR})`);
   ngrok.iniciar();
   push.iniciarMonitor();
+});
+
+function encerrar(sinal) {
+  console.log(`[server] encerrando (${sinal})`);
+  try { ngrok.parar(); } catch (_) {}
+  servidor.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 4000).unref();
+}
+process.on('SIGTERM', () => encerrar('SIGTERM'));
+process.on('SIGINT', () => encerrar('SIGINT'));
+process.on('unhandledRejection', (e) => console.error('[server] unhandledRejection', e && (e.stack || e.message || e)));
+process.on('uncaughtException', (e) => {
+  console.error('[server] uncaughtException', e && (e.stack || e.message || e));
 });
