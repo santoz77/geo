@@ -1,0 +1,10 @@
+MONITOR GEOBUSCA - LINK FIXO (NAO EXPIRA)
+
+Link: https://staff-expend-delivery.ngrok-free.dev/
+
+1) Abra o link no celular (4G/5G ou Wi-Fi).
+2) Se aparecer a pagina da ngrok, clique em "Visit" (so na primeira vez).
+3) Se o celular pedir notificacoes, permita.
+
+LINK FIXO: o endereco nao muda. O servidor roda na nuvem (Railway).
+O token de acesso e acrescentado automaticamente pelo painel.

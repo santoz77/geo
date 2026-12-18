@@ -1,0 +1,2279 @@
+﻿<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05080f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>GeoBusca — Monitoramento de veículos | Santoz Tec Soluções</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">G</div>
+      <div>
+        <h1>GeoBusca <span>/ Monitoramento</span></h1>
+        <p>Monitoramento veicular por Santoz Tec Soluções</p>
+      </div>
+    </div>
+    <div class="header-meta">
+      <span class="header-pill" id="relatorio">Nenhum caso monitorado</span>
+    </div>
+  </header>
+
+  <div class="aviso-saude" id="avisoSaude" role="status" hidden></div>
+
+  <div class="link-cantoneira" id="linkBanner" hidden>
+    <div class="link-popover" id="linkPopover" hidden>
+      <div class="rotulo" id="linkRotulo">Link para o celular</div>
+      <div class="url" id="linkUrl">—</div>
+      <div class="botoes">
+        <button id="btnCopiarLink">Copiar</button>
+        <button id="btnCopiarLinkPublico">Copiar público</button>
+        <button id="btnAbrirLink">Abrir</button>
+        <button id="btnFecharLink" title="Fechar">×</button>
+      </div>
+      <p class="hint">O link público esconde dados pessoais, mesmo que eles estejam visíveis aqui.</p>
+    </div>
+    <button class="link-chip" id="btnLinkChip">Link do celular</button>
+  </div>
+
+  <main class="layout">
+    <aside class="side">
+      <section class="card card-novo">
+        <div class="card-head">
+          <div>
+            <div class="eyebrow">Entrada</div>
+            <h2>Nova ocorrência</h2>
+            <p>Cole o texto recebido para começar.</p>
+          </div>
+        </div>
+        <label for="entrada">Texto da ocorrência</label>
+        <textarea id="entrada" placeholder="Operação, placa, link, código de acesso..."></textarea>
+        <p class="hint">Pode colar direto do WhatsApp: o link e o código são encontrados automaticamente.</p>
+        <div class="row">
+          <button id="btnColar">Colar texto</button>
+          <button id="btnExemplo">Usar exemplo</button>
+          <button id="btnImportar" class="primary">Importar e monitorar</button>
+        </div>
+        <div class="erro" id="erroImportar"></div>
+      </section>
+
+      <section class="card card-casos">
+        <div class="card-head">
+          <div>
+            <div class="eyebrow">Monitoramento</div>
+            <h2>Veículos</h2>
+          </div>
+        </div>
+        <div class="lista-casos" id="listaCasos"></div>
+      </section>
+
+      <section class="card card-config">
+        <div class="card-head">
+          <div>
+            <div class="eyebrow">Preferências</div>
+            <h2>Configurações</h2>
+          </div>
+        </div>
+        <div class="config-grid">
+          <div>
+            <label for="intervalo">Atualizar a cada</label>
+            <select id="intervalo">
+              <option value="120000" selected>2 minutos</option>
+              <option value="300000">5 minutos</option>
+              <option value="600000">10 minutos</option>
+            </select>
+          </div>
+          <div>
+            <label for="estiloMapa">Estilo do mapa</label>
+            <select id="estiloMapa">
+              <option value="claro" selected>Claro (original)</option>
+              <option value="escuro">Escuro</option>
+              <option value="satellite">Satélite</option>
+            </select>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="alertas" checked> Alertas sonoros e notificações</label>
+        <label class="check"><input type="checkbox" id="mostrarRota" checked> Mostrar rota do celular até o veículo</label>
+        <label class="check"><input type="checkbox" id="sincronizar" checked> Sincronizar veículos entre PC e celular</label>
+        <label class="check"><input type="checkbox" id="agruparAntigos" checked> Agrupar pontos antigos no mapa</label>
+        <label class="check"><input type="checkbox" id="ocultarPessoais"> Ocultar dados pessoais neste dispositivo</label>
+        <label class="check"><input type="checkbox" id="notificacoesPush"> Alertas mesmo com o app fechado (push)</label>
+        <div class="erro" id="statusPush"></div>
+        <div class="row">
+          <button id="btnInstalar" hidden>Instalar aplicativo</button>
+          <button id="btnTestarPush" disabled>Enviar notificação de teste</button>
+        </div>
+        <p class="hint">No iPhone: instale o painel na Tela Inicial e use iOS 16.4+. No Android: abra o painel pelo link e permita notificações. Depois toque no botão acima e confira se a notificação chega com o app fechado.</p>
+        <details class="saude" id="saude">
+          <summary>Saúde do sistema</summary>
+          <div class="saude-conteudo" id="saudeConteudo">Carregando...</div>
+          <div class="row"><button id="btnSaudeAtualizar">Atualizar status</button></div>
+        </details>
+        <div class="section-divider">
+          <div class="eyebrow">Dispositivo</div>
+          <h3>Localização do celular</h3>
+          <label class="check"><input type="checkbox" id="enviarLocalizacao"> Enviar minha posição ao abrir o painel</label>
+          <div class="row"><button id="btnMinhaPosicao">Enviar minha localização agora</button></div>
+          <div class="erro" id="statusLocalizacao"></div>
+          <p class="hint">Aparece no mapa como “Você (celular)”. É necessário permitir o GPS no navegador.</p>
+        </div>
+        <p class="aviso">Use apenas com autorização da locadora ou do proprietário do veículo. O código de acesso fica salvo somente neste navegador.</p>
+      </section>
+    </aside>
+
+    <section class="painel-case">
+      <div class="empty" id="semCaso">
+        <div class="empty-mark" aria-hidden="true">◎</div>
+        <h2>Nenhum veículo monitorado</h2>
+        <p>Cole o texto da ocorrência em <strong>Nova ocorrência</strong> e toque em <strong>Importar e monitorar</strong>.</p>
+      </div>
+
+      <div id="painelCaso" hidden>
+        <div class="topo">
+          <div>
+            <div class="eyebrow">Veículo selecionado</div>
+            <h2 id="tituloCaso"></h2>
+            <div class="sub" id="subtituloCaso"></div>
+          </div>
+          <div class="acoes">
+            <span class="badge" id="badgeStatus"></span>
+            <span class="contador" id="contador"></span>
+            <button id="btnAtualizar" class="primary">Atualizar agora</button>
+            <button id="btnForcarSAT" title="Ignora o cache e consulta a SAT novamente">Forçar SAT</button>
+            <button id="btnRemover" class="danger">Remover</button>
+          </div>
+        </div>
+
+        <div class="grid">
+          <section class="card map-card">
+            <div class="card-head">
+              <div>
+                <div class="eyebrow">Mapa</div>
+                <h2>Posição do veículo</h2>
+              </div>
+              <span class="header-pill">atualização automática</span>
+            </div>
+            <div class="map-wrap">
+              <div id="mapa"></div>
+              <div class="nav-painel" id="navPainel" hidden>
+                <div class="nav-instrucao" id="navInstrucao">Preparando navegação...</div>
+                <div class="nav-distancia" id="navDistancia"></div>
+                <div class="nav-rua" id="navRua"></div>
+                <div class="nav-restante" id="navRestante"></div>
+                <div class="nav-acoes">
+                  <button id="navVoz">Voz ligada</button>
+                  <button id="navCentralizar">Centralizar</button>
+                  <button id="navFechar">Sair</button>
+                </div>
+              </div>
+            </div>
+            <div class="status-stack">
+              <div class="ignicao-badge" id="ignicaoBadge">Ignição: —</div>
+              <div class="idade-posicao" id="idadePosicao"></div>
+              <div class="consulta-badge" id="consultaBadge"></div>
+              <div class="verificacao-badge" id="verificacaoBadge">Verificando link original...</div>
+              <div class="rota-badge" id="rotaBadge" hidden></div>
+            </div>
+            <div class="mapa-actions">
+              <button id="btnNavegar" class="primary">Navegar até o veículo</button>
+              <button id="btnGoogle">Abrir no Google Maps</button>
+              <button id="btnRotaGoogle">Abrir rota no mapa</button>
+              <button id="btnSeguir" hidden>Seguir veículo</button>
+              <button id="btnColarNovoLink" class="atencao" hidden>Colar novo link da SAT</button>
+              <button id="btnLinkOriginal">Abrir link original</button>
+            </div>
+          </section>
+
+          <section class="card ficha-card">
+            <div class="card-head">
+              <div>
+                <div class="eyebrow">Cadastro</div>
+                <h2>Ficha do veículo</h2>
+              </div>
+            </div>
+            <div class="detalhes" id="detalhes"></div>
+          </section>
+        </div>
+
+        <section class="card historico">
+          <div class="hist-head">
+            <div>
+              <div class="eyebrow">Registro</div>
+              <h3>Histórico de posições</h3>
+            </div>
+            <div class="hist-acoes">
+              <button id="btnHistoricoSAT">Buscar histórico SAT</button>
+              <button id="btnCsv">Exportar CSV</button>
+              <button id="btnBackup">Baixar backup</button>
+              <select id="limparDias" title="Período a manter ao limpar pontos antigos">
+                <option value="30">manter 30 dias</option>
+                <option value="7">manter 7 dias</option>
+                <option value="90">manter 90 dias</option>
+              </select>
+              <button id="btnLimparAntigos">Limpar antigos</button>
+            </div>
+            <div class="hist-info" id="infoHistoricoSAT"></div>
+          </div>
+          <div class="tabela-wrap">
+            <table>
+              <thead><tr><th>Data posição</th><th>Endereço</th><th>Lat / Lng</th><th>Vel.</th><th>Ignição</th><th>Bateria</th><th>Dist. ponto anterior</th></tr></thead>
+              <tbody id="corpoHistorico"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">GeoBusca · criado por <strong>Santoz Tec Soluções</strong></footer>
+
+  <button class="fab" id="btnNovoCarro">Novo carro</button>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script>
+  (function () {
+    'use strict';
+
+    var K_CASOS = 'geobusca.casos.v1';
+    var K_CFG = 'geobusca.cfg.v1';
+    var K_REMOVIDOS = 'geobusca.removidos.v1';
+    var EXEMPLO = [
+      'Operação: MOVIDA RAC',
+      'Placa: UBA9C95',
+      'Marca/Modelo: VW - VOLKSWAGEN/POLO TRACK 1.0 FLEX 12V 5P',
+      'Cor: Prata Sirius',
+      'Tipo Evento: Busca Apropriação Indébita',
+      'Tipo Ocorrência: Análise de Busca',
+      'Endereço: Rua Quatorze - Teresina / PI',
+      '',
+      'Link: https://geobusca.satrastreamento.com.br/app/p/d8ffbfb91fbe97f07f3abf86a268df39',
+      '',
+      'Código de Acesso: SGJR'
+    ].join('\n');
+
+    function carregar(chave, padrao) {
+      try { return JSON.parse(localStorage.getItem(chave)) || padrao; } catch (e) { return padrao; }
+    }
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+
+    var cfgSalvo = carregar(K_CFG, {});
+    // Migração única: quem tinha o tema escuro salvo passa a ver o tema original.
+    var migrarTema = !cfgSalvo.temaOriginal;
+    if (migrarTema) { cfgSalvo.estiloMapa = 'claro'; cfgSalvo.temaOriginal = true; }
+    // Intervalo mínimo passou a ser 2 minutos para reduzir consultas à SAT em uso real.
+    var migrarIntervalo = Number(cfgSalvo.intervalo) > 0 && Number(cfgSalvo.intervalo) < 120000;
+    if (migrarIntervalo) cfgSalvo.intervalo = 120000;
+    var cfg = Object.assign({
+      intervalo: 120000, alertas: true, mostrarRota: true, enviarLocalizacao: false, estiloMapa: 'claro',
+      sincronizar: true, agruparAntigos: true, ocultarPessoais: false, notificacoesPush: false
+    }, cfgSalvo);
+    cfg.intervalo = Math.max(120000, Number(cfg.intervalo) || 120000);
+    if (migrarTema || migrarIntervalo) salvarCfg();
+    // Link compartilhado: ?publico=1 força a ocultação dos dados pessoais neste dispositivo.
+    var modoPublico = /[?&]publico=1(?:&|$)/.test(location.search);
+    if (modoPublico) cfg.sincronizar = false;
+    var clienteId = carregar('geobusca.cliente.v1', '') || ('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+    localStorage.setItem('geobusca.cliente.v1', JSON.stringify(clienteId));
+    function pessoaisVisiveis() { return !modoPublico && !cfg.ocultarPessoais; }
+    var casos = carregar(K_CASOS, []);
+    var corrigiuLink = false;
+    casos.forEach(function (c) {
+      c.ocupado = false; c.inicioConsulta = 0;
+      // Recalcula a data real do link a partir do histórico. Versões antigas liam as datas
+      // da SAT como hora local e gravavam horários ~3h no futuro; aqui isso é corrigido.
+      var melhorMs = 0, melhorData = '';
+      (c.historico || []).forEach(function (p) {
+        var ms = msSAT(p.linkAtualizadoEm || p.eventDate || p.armazenadoEm || p.recebidoEm);
+        if (ms > melhorMs) { melhorMs = ms; melhorData = p.linkAtualizadoEm || p.eventDate || ''; }
+      });
+      var guardado = Number(c.ultimaAtualizacaoLinkMs) || 0;
+      var noFuturo = guardado > Date.now() + 5 * 60000;
+      if (melhorMs > 0 && (!guardado || noFuturo || Math.abs(guardado - melhorMs) > 5 * 60000)) {
+        c.ultimaAtualizacaoLinkMs = melhorMs;
+        c.ultimaAtualizacaoLink = melhorData;
+        corrigiuLink = true;
+      }
+      if (!c.linkInativo) c.linkInativo = false;
+    });
+    // Persiste a correção (e envia ao servidor) para não voltar a valer o horário errado.
+    if (corrigiuLink) setTimeout(function () { try { salvarCasos(); } catch (e) { } }, 0);
+    var atualId = casos.length ? casos[0].id : null;
+    var mapa, marcador, marcadorCelular, rotaLinha, camadasMapa = [], agrupamentos;
+    var ultimoLinkPublico = '';
+    var installPrompt = null;
+    var historicoSATEmAndamento = false;
+    var timerLocalizacao = null;
+    var posicaoCelular = null;
+    var rotaCache = { chave: '', hora: 0, dados: null };
+    var rotaEmAndamento = false;
+    var navegando = false, navWatchId = null, navVoz = true, navUltimaEtapa = -1, navUltimoAviso = {};
+    var pushSubscription = null, regPush = null;
+    var relinkCasoId = null;
+    var casosRemovidos = [], readdPendentes = [];
+    var idsExcluidos = carregar(K_REMOVIDOS, []);
+    var timerSyncCasos = null, carregandoCasosServidor = false;
+
+    function salvarCfg() { localStorage.setItem(K_CFG, JSON.stringify(cfg)); }
+    function salvarIdsExcluidos() {
+      try { localStorage.setItem(K_REMOVIDOS, JSON.stringify(idsExcluidos)); } catch (e) { }
+    }
+    function marcarRemocaoLocal(id) {
+      if (casosRemovidos.indexOf(id) < 0) casosRemovidos.push(id);
+      if (idsExcluidos.indexOf(id) < 0) idsExcluidos.push(id);
+      salvarIdsExcluidos();
+    }
+    function desmarcarRemocaoLocal(id) {
+      var i = casosRemovidos.indexOf(id); if (i >= 0) casosRemovidos.splice(i, 1);
+      i = idsExcluidos.indexOf(id); if (i >= 0) idsExcluidos.splice(i, 1);
+      salvarIdsExcluidos();
+    }
+    function aplicarRemocoesServidor(lista) {
+      (lista || []).forEach(function (r) {
+        var id = typeof r === 'string' ? r : (r && r.id);
+        if (!id) return;
+        if (idsExcluidos.indexOf(id) < 0) { idsExcluidos.push(id); salvarIdsExcluidos(); }
+        var i = casosRemovidos.indexOf(id); if (i >= 0) casosRemovidos.splice(i, 1);
+        casos = casos.filter(function (c) { return c.id !== id; });
+      });
+    }
+    function casoPodeSincronizar(c) {
+      return !!(c && c.id && casosRemovidos.indexOf(c.id) < 0 && idsExcluidos.indexOf(c.id) < 0);
+    }
+    function salvarCasosLocal() {
+      casos.forEach(function (c) {
+        if (!c.historico) c.historico = [];
+        if (c.historico.length > 400) c.historico = c.historico.slice(-400);
+        if (!Number(c.modificadoEm)) c.modificadoEm = Number(c.ultimaConsulta) || Date.now();
+        if (!Number(c.historicoLimpoEm)) c.historicoLimpoEm = 0;
+        if (!Number(c.revisao)) c.revisao = 0;
+      });
+      try { localStorage.setItem(K_CASOS, JSON.stringify(casos)); } catch (e) { }
+    }
+    function enviarCasosServidor() {
+      if (!cfg.sincronizar || modoPublico) return;
+      if (timerSyncCasos) clearTimeout(timerSyncCasos);
+      timerSyncCasos = setTimeout(function () {
+        timerSyncCasos = null;
+        var enviaveis = casos.filter(casoPodeSincronizar);
+        var removidos = casosRemovidos.slice();
+        var readd = readdPendentes.slice();
+        fetch('/api/casos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
+          body: JSON.stringify({ cliente: clienteId, casos: enviaveis, removidos: removidos, readd: readd })
+        }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+          if (!d || !d.casos) return;
+          casosRemovidos = [];
+          readdPendentes = [];
+          aplicarRemocoesServidor(d.removidos);
+        }).catch(function () { });
+      }, 800);
+    }
+    function salvarCasos() {
+      salvarCasosLocal();
+      enviarCasosServidor();
+    }
+    function assinaturaCasos(lista) {
+      return (lista || []).map(function (c) {
+        return [c.id, c.ultimaConsulta || 0, (c.historico || []).length, c.status || '',
+          c.modificadoEm || 0, c.historicoLimpoEm || 0, c.revisao || 0,
+          c.ultimaAtualizacaoLinkMs || 0].join(':');
+      }).sort().join('|');
+    }
+    function carregarCasosServidor(silencioso) {
+      if (!cfg.sincronizar || modoPublico) return Promise.resolve(false);
+      carregandoCasosServidor = true;
+      var antes = assinaturaCasos(casos);
+      return fetch('/api/casos', { cache: 'no-store', headers: { 'ngrok-skip-browser-warning': '1' } })
+        .then(function (r) { return r.ok ? r.json() : {}; })
+        .then(function (dados) {
+          var lista = dados && Array.isArray(dados.casos) ? dados.casos : (Array.isArray(dados) ? dados : []);
+          aplicarRemocoesServidor(dados && dados.removidos);
+          lista.forEach(function (r) {
+            if (!r || !r.id) return;
+            if (casosRemovidos.indexOf(r.id) >= 0) return;
+            // Se o servidor voltou a ter o veículo, foi readicionado explicitamente.
+            desmarcarRemocaoLocal(r.id);
+            var atual = casos.filter(function (c) { return c.id === r.id; })[0];
+            if (!r.historico) r.historico = [];
+            // O servidor pode ter valores antigos gravados com fuso errado (~3h no futuro).
+            // Recalcula a data real do link a partir dos eventos oficiais do histórico.
+            var melhorMsServidor = 0, melhorDataServidor = '';
+            r.historico.forEach(function (p) {
+              var ms = msSAT(p.linkAtualizadoEm || p.eventDate || p.armazenadoEm || p.recebidoEm);
+              if (ms > melhorMsServidor) {
+                melhorMsServidor = ms;
+                melhorDataServidor = p.linkAtualizadoEm || p.eventDate || '';
+              }
+            });
+            var guardadoServidor = Number(r.ultimaAtualizacaoLinkMs) || 0;
+            if (melhorMsServidor > 0 && (!guardadoServidor || guardadoServidor > Date.now() + 5 * 60000 ||
+              Math.abs(guardadoServidor - melhorMsServidor) > 5 * 60000)) {
+              r.ultimaAtualizacaoLinkMs = melhorMsServidor;
+              r.ultimaAtualizacaoLink = melhorDataServidor;
+            }
+            var limpoEm = Math.max(Number(r.historicoLimpoEm) || 0, atual ? Number(atual.historicoLimpoEm) || 0 : 0);
+            function pontoValido(p) {
+              var ts = Number(p.ts);
+              if (!ts && p.eventDate) ts = msSAT(p.eventDate);
+              return !limpoEm || ts >= limpoEm;
+            }
+            if (!atual) {
+              r.ocupado = false; r.inicioConsulta = 0;
+              r.modificadoEm = Number(r.modificadoEm) || 0;
+              r.revisao = Number(r.revisao) || 0;
+              r.historicoLimpoEm = limpoEm;
+              r.historico = r.historico.filter(pontoValido);
+              casos.push(r);
+              return;
+            }
+            if (!atual.historico) atual.historico = [];
+            var vistos = {};
+            atual.historico.filter(pontoValido).forEach(function (p) { vistos[chavePosicao(p)] = true; });
+            (r.historico || []).filter(pontoValido).forEach(function (p) {
+              var k = chavePosicao(p);
+              if (!vistos[k]) { vistos[k] = true; atual.historico.push(p); }
+            });
+            atual.historico = atual.historico.filter(pontoValido);
+            atual.historico.sort(function (a, b) { return (Number(a.ts) || msSAT(a.eventDate)) - (Number(b.ts) || msSAT(b.eventDate)); });
+            if (atual.historico.length > 400) atual.historico = atual.historico.slice(-400);
+            atual.historicoLimpoEm = limpoEm;
+            // A revisão do servidor vale mais que o relógio do dispositivo; pontos novos entram na união.
+            var revServidor = Number(r.revisao) || 0, revLocal = Number(atual.revisao) || 0;
+            var servidorMaisNovo = (revServidor > 0 || revLocal > 0)
+              ? revServidor >= revLocal
+              : (Number(r.modificadoEm) || 0) >= (Number(atual.modificadoEm) || 0);
+            if (servidorMaisNovo) {
+              ['status', 'erro', 'ultimaConsulta', 'ultimaConsultaComNovidade', 'ultimaAtualizacaoLinkMs',
+                'ultimaAtualizacaoLink', 'imei', 'sat', 'fontePosicao', 'modificadoEm', 'revisao'].forEach(function (k) {
+                if (r[k] !== undefined && r[k] !== null && r[k] !== '') atual[k] = r[k];
+              });
+            }
+          });
+          if (!lista.length && casos.filter(casoPodeSincronizar).length) enviarCasosServidor();
+          if (assinaturaCasos(casos) !== antes) {
+            salvarCasosLocal();
+            enviarCasosServidor();
+            if (!atualId || !casos.filter(function (c) { return c.id === atualId; }).length) {
+              atualId = casos.length ? casos[0].id : null;
+            }
+            renderTudo();
+            return true;
+          }
+          return false;
+        })
+        .catch(function () { return false; })
+        .then(function (mudou) { carregandoCasosServidor = false; return mudou; });
+    }
+    function casoAtual() { return casos.filter(function (c) { return c.id === atualId; })[0] || null; }
+
+    function parseMensagem(texto) {
+      var t = String(texto || '').replace(/\r/g, '').replace(/\u00a0/g, ' ');
+      function campo(nomes) {
+        for (var i = 0; i < nomes.length; i++) {
+          var m = t.match(new RegExp('^\\s*' + nomes[i] + '\\s*:\\s*(.*)$', 'im'));
+          if (m && m[1].trim()) return m[1].trim();
+          m = t.match(new RegExp(nomes[i] + '\\s*:\\s*([^\\n]+)', 'i'));
+          if (m && m[1].trim()) return m[1].trim().split(/\s{2,}/)[0];
+        }
+        return '';
+      }
+      var lm = t.match(/https?:\/\/[^\s"'<>]+/i);
+      var link = lm ? lm[0].replace(/[)\],;.]+$/, '') : '';
+      var hm = link.match(/\/app\/p\/([a-f0-9]{32})/i) || t.match(/\b([a-f0-9]{32})\b/i);
+      if (!hm) throw new Error('Não encontrei o link/hash da ocorrência no texto.');
+      var codigo = campo(['Código de Acesso', 'Codigo de Acesso', 'Código', 'Codigo']);
+      if (!codigo || !/^[A-Za-z0-9]{4}$/.test(codigo.trim())) {
+        var cm = t.match(/(?:c[oó]digo(?:\s+de\s+acesso)?)\s*[:：]\s*([A-Za-z0-9]{4})\b/i);
+        codigo = cm ? cm[1] : '';
+      }
+      if (!codigo) {
+        var embedded = link.match(/\/app\/p\/[^/]+\/([A-Za-z0-9]{4})(?:\/|$)/);
+        codigo = embedded ? embedded[1] : '';
+      }
+      if (!codigo) {
+        var solto = t.match(/\b([A-Z0-9]{4})\b/g);
+        if (solto) {
+          for (var k = solto.length - 1; k >= 0; k--) {
+            if (!/^[A-F0-9]{32}$/.test(solto[k])) { codigo = solto[k]; break; }
+          }
+        }
+      }
+      codigo = codigo.trim().toUpperCase();
+      if (!/^[A-Za-z0-9]{4}$/.test(codigo)) throw new Error('Código de acesso não encontrado ou inválido (precisa ter 4 caracteres).');
+      return {
+        hash: hm[1].toLowerCase(),
+        code: codigo,
+        link: link,
+        operacao: campo(['Operação', 'Operacao']),
+        placa: campo(['Placa']),
+        modelo: campo(['Marca/Modelo', 'Marca/Modelo', 'Modelo']),
+        cor: campo(['Cor']),
+        tipoEvento: campo(['Tipo Evento']),
+        tipoOcorrencia: campo(['Tipo Ocorrência', 'Tipo Ocorrencia']),
+        endereco: campo(['Endereço', 'Endereco'])
+      };
+    }
+
+    function novoCaso(d) {
+      // Reimportar um veículo removido é uma readição explícita: libera a exclusão.
+      if (idsExcluidos.indexOf(d.hash) >= 0 || casosRemovidos.indexOf(d.hash) >= 0) {
+        desmarcarRemocaoLocal(d.hash);
+        if (readdPendentes.indexOf(d.hash) < 0) readdPendentes.push(d.hash);
+      }
+      var c = casos.filter(function (x) { return x.id === d.hash; })[0];
+      if (!c) {
+        c = { id: d.hash, historico: [], criadoEm: Date.now() };
+        casos.push(c);
+      }
+      // Ao colar apenas o novo link/código, não apaga os dados que já existiam.
+      Object.keys(d).forEach(function (k) {
+        if ((d[k] === '' || d[k] == null) && c[k] != null && c[k] !== '') d[k] = c[k];
+      });
+      Object.assign(c, d, {
+        status: '', erro: '', ocupado: false, proximaConsulta: Date.now(),
+        modificadoEm: Date.now(), revisao: Number(c.revisao) || 0,
+        historicoLimpoEm: Number(c.historicoLimpoEm) || 0
+      });
+      c.linkInativo = false;
+      c.linkInativoEm = 0;
+      return c;
+    }
+
+    // O link da SAT expira e o prestador manda um novo hash/código. Ao trocar o link,
+    // leva o histórico e os dados do caso antigo para o novo, sem perder o que já foi
+    // registrado, e remove o caso antigo (com tombstone) para não voltar na sincronização.
+    function migrarCaso(de, para) {
+      if (!de || !para || de.id === para.id) return;
+      if (!para.historico) para.historico = [];
+      var vistos = {};
+      para.historico.forEach(function (p) { vistos[chavePosicao(p)] = true; });
+      (de.historico || []).forEach(function (p) {
+        if (!p) return;
+        var k = chavePosicao(p);
+        if (!vistos[k]) { vistos[k] = true; para.historico.push(p); }
+      });
+      para.historico = para.historico.filter(pontoValido);
+      para.historico.sort(function (a, b) {
+        return (Number(a.ts) || msSAT(a.eventDate)) - (Number(b.ts) || msSAT(b.eventDate));
+      });
+      if (para.historico.length > 400) para.historico = para.historico.slice(-400);
+      if (!para.imei && de.imei) para.imei = de.imei;
+      if (!para.sat && de.sat) para.sat = de.sat;
+      if ((Number(de.ultimaAtualizacaoLinkMs) || 0) > (Number(para.ultimaAtualizacaoLinkMs) || 0)) {
+        para.ultimaAtualizacaoLinkMs = de.ultimaAtualizacaoLinkMs;
+        para.ultimaAtualizacaoLink = de.ultimaAtualizacaoLink;
+      }
+      para.historicoLimpoEm = Math.max(Number(para.historicoLimpoEm) || 0, Number(de.historicoLimpoEm) || 0);
+      casos = casos.filter(function (x) { return x.id !== de.id; });
+      marcarRemocaoLocal(de.id);
+    }
+
+    // A SAT devolve datas em UTC sem o sufixo "Z" (ex.: "2026-12-01T22:24:04").
+    // Sem isso o navegador trata como hora local e o horário salta 3 horas para o futuro.
+    function msSAT(valor) {
+      if (valor == null || valor === '') return 0;
+      if (typeof valor === 'number') return isFinite(valor) ? valor : 0;
+      var s = String(valor).trim();
+      if (!s) return 0;
+      if (/^\d+$/.test(s)) return Number(s);
+      if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+        s = s.replace(' ', 'T') + 'Z';
+      }
+      var ms = new Date(s).getTime();
+      return isFinite(ms) ? ms : 0;
+    }
+    function formatarData(s) {
+      if (!s) return '—';
+      var ms = msSAT(s);
+      if (!ms) return String(s);
+      return new Date(ms).toLocaleString('pt-BR') + ' (local)';
+    }
+    function distanciaMetros(a, b) {
+      var R = 6371000, rad = Math.PI / 180;
+      var dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+      var la1 = a.lat * rad, la2 = b.lat * rad;
+      var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+    }
+    function norm(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+
+    // ---- Navegação passo a passo (usa os mesmos dados da rota da OSRM) ----
+    function pontoXY(lat, lng, refLat, refLng) {
+      var k = Math.PI / 180, R = 6371000;
+      return { x: (lng - refLng) * k * Math.cos(refLat * k) * R, y: (lat - refLat) * k * R };
+    }
+    function prepararNavegacao(dados) {
+      if (!dados || !dados.pontos || dados.pontos.length < 2 || dados._cum) return;
+      var ref = dados.pontos[0];
+      dados._xy = dados.pontos.map(function (p) { return pontoXY(p[0], p[1], ref[0], ref[1]); });
+      var cum = [0];
+      for (var i = 1; i < dados._xy.length; i++) {
+        cum.push(cum[i - 1] + Math.hypot(dados._xy[i].x - dados._xy[i - 1].x, dados._xy[i].y - dados._xy[i - 1].y));
+      }
+      dados._cum = cum;
+      dados._total = cum[cum.length - 1] || dados.distancia || 0;
+      var etapas = [], acc = 0;
+      (dados.passos || []).forEach(function (s) {
+        etapas.push({ inicio: acc, nome: s.nome, tipo: s.tipo, modifier: s.modifier });
+        acc += s.dist || 0;
+      });
+      dados._etapas = etapas;
+    }
+    function percorridoNaRota(dados, lat, lng) {
+      prepararNavegacao(dados);
+      if (!dados._xy || !dados._xy.length) return 0;
+      var p = pontoXY(lat, lng, dados.pontos[0][0], dados.pontos[0][1]);
+      var melhor = 0, menor = Infinity;
+      for (var i = 1; i < dados._xy.length; i++) {
+        var a = dados._xy[i - 1], b = dados._xy[i];
+        var wx = b.x - a.x, wy = b.y - a.y, len2 = wx * wx + wy * wy || 1;
+        var t = Math.max(0, Math.min(1, ((p.x - a.x) * wx + (p.y - a.y) * wy) / len2));
+        var dx = p.x - (a.x + t * wx), dy = p.y - (a.y + t * wy), d = dx * dx + dy * dy;
+        if (d < menor) { menor = d; melhor = dados._cum[i - 1] + Math.sqrt(len2) * t; }
+      }
+      return Math.max(0, melhor);
+    }
+    function descricaoManobra(e) {
+      if (!e) return 'Você chegou ao veículo';
+      var t = e.tipo || '', m = e.modifier || '';
+      if (t.indexOf('arrive') >= 0) return 'Você chegou ao veículo';
+      if (t.indexOf('depart') >= 0) return 'Siga em frente';
+      if (t.indexOf('roundabout') >= 0 || t.indexOf('rotary') >= 0) return 'Na rotatória, pegue a saída ' + (m || 'em frente');
+      var dir = /left/.test(m) ? 'à esquerda' : /right/.test(m) ? 'à direita' : 'em frente';
+      var verbo = /turn/.test(t) ? 'Vire' : /fork/.test(t) ? 'Mantenha-se' : /merge/.test(t) ? 'Entre' : 'Continue';
+      return verbo + ' ' + dir;
+    }
+    function iconeManobra(e) {
+      if (!e) return '✓';
+      if ((e.tipo || '').indexOf('arrive') >= 0) return '✓';
+      if (/left/.test(e.modifier || '')) return '←';
+      if (/right/.test(e.modifier || '')) return '→';
+      if ((e.tipo || '').indexOf('roundabout') >= 0) return '↻';
+      return '↑';
+    }
+    function formatarDist(m) {
+      m = Math.max(0, m || 0);
+      return m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.max(10, Math.round(m / 10) * 10) + ' m';
+    }
+    function falarNavegacao(texto) {
+      if (!navVoz || !window.speechSynthesis) return;
+      try {
+        window.speechSynthesis.cancel();
+        var fala = new SpeechSynthesisUtterance(texto);
+        fala.lang = 'pt-BR'; fala.rate = 1;
+        window.speechSynthesis.speak(fala);
+      } catch (e) { }
+    }
+    function atualizarGuiado() {
+      if (!navegando) return;
+      var elI = $('navInstrucao'), elD = $('navDistancia'), elR = $('navRua'), elT = $('navRestante');
+      if (!posicaoCelular || !rotaCache || !rotaCache.pontos) { elI.textContent = 'Aguardando GPS...'; return; }
+      var dados = rotaCache;
+      prepararNavegacao(dados);
+      var andado = percorridoNaRota(dados, posicaoCelular.lat, posicaoCelular.lng);
+      var total = dados._total || dados.distancia || 0;
+      var restante = Math.max(0, total - andado);
+      if (dados.reta || !(dados._etapas || []).length) {
+        var destino = veiculoAtual();
+        var reto = destino ? distanciaMetros(posicaoCelular, destino) : 0;
+        elI.textContent = '→ Siga em direção ao veículo';
+        elD.textContent = formatarDist(reto);
+        elR.textContent = 'Linha reta — serviço de rotas indisponível';
+        elT.textContent = 'Use “Abrir rota no mapa” para ver as curvas';
+        return;
+      }
+      var etapas = dados._etapas, idx = -1;
+      for (var i = 0; i < etapas.length; i++) {
+        if (etapas[i].tipo.indexOf('depart') < 0 && etapas[i].inicio > andado + 5) { idx = i; break; }
+      }
+      if (idx < 0) {
+        elI.textContent = '✓ Você chegou ao veículo';
+        elD.textContent = 'Destino'; elR.textContent = ''; elT.textContent = '';
+        if (navUltimaEtapa !== 'chegou') { falarNavegacao('Você chegou ao veículo'); navUltimaEtapa = 'chegou'; }
+        return;
+      }
+      var e = etapas[idx], dist = Math.max(0, e.inicio - andado);
+      elI.textContent = iconeManobra(e) + ' ' + descricaoManobra(e);
+      elD.textContent = formatarDist(dist);
+      elR.textContent = e.nome ? 'Na ' + e.nome : '';
+      var min = dados.duracao ? Math.round(dados.duracao * restante / (total || 1) / 60) : null;
+      elT.textContent = formatarDist(restante) + ' restantes' + (min != null ? ' · ~' + min + ' min' : '');
+      if (idx !== navUltimaEtapa) { navUltimoAviso = {}; navUltimaEtapa = idx; }
+      [300, 100].forEach(function (limite) {
+        var chave = idx + '_' + limite;
+        if (dist <= limite && !navUltimoAviso[chave]) {
+          navUltimoAviso[chave] = true;
+          falarNavegacao('Em ' + limite + ' metros, ' + descricaoManobra(e).toLowerCase() + (e.nome ? ' na ' + e.nome : ''));
+        }
+      });
+    }
+    function iniciarWatchNavegacao() {
+      if (!navigator.geolocation) { $('navInstrucao').textContent = 'Este navegador não tem GPS.'; return; }
+      if (navWatchId != null) navigator.geolocation.clearWatch(navWatchId);
+      navWatchId = navigator.geolocation.watchPosition(function (p) {
+        var d = { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy, hora: new Date(p.timestamp).toISOString() };
+        atualizarCelularNoMapa(d);
+        if (mapa) mapa.setView([d.lat, d.lng], Math.min(Math.max(mapa.getZoom(), 17), 18), { animate: false });
+        atualizarGuiado();
+      }, function (e) {
+        $('navInstrucao').textContent = 'GPS: ' + (e && e.message ? e.message : 'indisponível');
+      }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 });
+    }
+    function iniciarNavegacao() {
+      var c = casoAtual();
+      if (!c || !c.historico.length) {
+        $('navPainel').hidden = false;
+        $('navInstrucao').textContent = 'Adicione um veículo antes de navegar.';
+        return;
+      }
+      navegando = true;
+      $('navPainel').hidden = false;
+      $('btnNavegar').textContent = 'Navegando…';
+      $('navInstrucao').textContent = 'Lendo o GPS do celular...';
+      $('navDistancia').textContent = ''; $('navRua').textContent = ''; $('navRestante').textContent = '';
+      atualizarBotaoSeguir();
+      if (!posicaoCelular && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(function (p) {
+          atualizarCelularNoMapa({ lat: p.coords.latitude, lng: p.coords.longitude, hora: new Date(p.timestamp).toISOString() });
+          atualizarRota(true); iniciarWatchNavegacao();
+        }, function () { iniciarWatchNavegacao(); }, { enableHighAccuracy: true, timeout: 15000 });
+      } else { atualizarRota(true); iniciarWatchNavegacao(); }
+    }
+    function pararNavegacao() {
+      navegando = false;
+      if (navWatchId != null && navigator.geolocation) { navigator.geolocation.clearWatch(navWatchId); navWatchId = null; }
+      if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) { } }
+      $('navPainel').hidden = true;
+      $('btnNavegar').textContent = 'Navegar até o veículo';
+      navUltimaEtapa = -1; navUltimoAviso = {};
+      atualizarBotaoSeguir();
+    }
+
+    function extrairPosicao(data, tsAquisicao) {
+      var p = null;
+      if (data && data.gps) p = data;
+      else if (data && data.lastPosition) p = data.lastPosition;
+      else if (data && data.occurrence && data.occurrence.trackableObject) p = data.occurrence.trackableObject.lastPosition;
+      else if (data && data.trackableObject) p = data.trackableObject.lastPosition;
+      if (!p || !p.gps) return null;
+      var lat = Number(p.gps.latitude), lng = Number(p.gps.longitude);
+      if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return null;
+      var a = p.address || {};
+      var endereco = [a.street, (a.numberRange && a.numberRange !== '0-0' ? a.numberRange : ''), a.district, a.city, a.state].filter(Boolean).join(' - ');
+      var motivo = p.tracker && p.tracker.reason;
+      if (Array.isArray(motivo)) motivo = motivo.join(', ');
+      // Ignicao: eventType 1 = ligou, 2 = desligou; "flags" impar = ligada (mesma regra do app SAT).
+      var et = Number(p.eventType);
+      var mr = String(motivo || '').toUpperCase();
+      var ig = null;
+      if (et === 1 || mr.indexOf('IGNITION_ON') >= 0) ig = 'on';
+      else if (et === 2 || mr.indexOf('IGNITION_OFF') >= 0) ig = 'off';
+      else if (p.flags != null && isFinite(Number(p.flags))) ig = (Number(p.flags) % 2 === 1) ? 'on' : 'off';
+      var evtTxt = et === 1 ? 'Ligou a ignição' : et === 2 ? 'Desligou a ignição' : et === 7 ? 'Posição' : (et ? 'Evento ' + et : '—');
+      var portas = (p.ports || []).map(function (x) { return 'P' + (x.number || '?') + ': ' + (x.valueIn || '?'); }).join(', ');
+      var ib = (p.tracker && p.tracker.internalBattery) || {};
+      // Data real do link original: a mais recente entre evento, recebimento e gravação no SAT.
+      var datasLink = [p.eventDate, p.receivingDate, p.storageDate].filter(function (d) {
+        return d && msSAT(d) > 0;
+      });
+      var linkMs = 0, linkAtualizadoEm = '';
+      datasLink.forEach(function (d) {
+        var ms = msSAT(d);
+        if (ms > linkMs) { linkMs = ms; linkAtualizadoEm = d; }
+      });
+      return {
+        ts: tsAquisicao || Date.now(),
+        linkAtualizadoEm: linkAtualizadoEm,
+        linkMs: linkMs,
+        fonte: tsAquisicao ? 'SAT' : 'tempo-real',
+        eventDate: p.eventDate || '',
+        lat: lat, lng: lng,
+        velocidade: Number(p.gps.velocity) || 0,
+        ignicao: ig,
+        bateria: p.externalBattery ? p.externalBattery.tension : null,
+        satelites: p.gps.satelliteCount || null,
+        sinal: p.signalQuality || null,
+        odometro: p.gps.odometer || null,
+        motivo: motivo || '',
+        seq: p.sequencialNumber || null,
+        endereco: endereco || p.geoLocation || (lat + ', ' + lng),
+        geo: p.geoLocation || (lat + ', ' + lng),
+        evento: evtTxt,
+        flags: p.flags != null ? p.flags : null,
+        recebidoEm: p.receivingDate || '',
+        armazenadoEm: p.storageDate || '',
+        gpsFix: p.gps.isFix ? 'sim' : 'não',
+        rumo: p.gps.prow != null ? p.gps.prow : null,
+        odometroGps: p.gps.odometer != null ? p.gps.odometer : null,
+        bateriaInterna: ib.tension != null ? ib.tension : null,
+        bateriaConectada: p.externalBattery && p.externalBattery.isConnected != null ? (p.externalBattery.isConnected ? 'sim' : 'não') : '',
+        velocidadeVia: a.maxRoadSpeed != null ? a.maxRoadSpeed : null,
+        cep: a.postalCode || '',
+        bairro: a.district || '',
+        pais: a.country || '',
+        hardware: p.hardwareVersion || '',
+        firmware: p.firmwareVersion || '',
+        imei: p.serialNumber || '',
+        origem: p.integrationProvider || '',
+        portas: portas
+      };
+    }
+
+    // Dados do veículo/ocorrência que vêm no mesmo retorno do link original.
+    function extrairDadosSAT(data) {
+      var o = data.occurrence || {};
+      var tv = data.trackableObject || o.trackableObject || {};
+      var l = o.leasing || {};
+      var pr = data.provider || {};
+      var t = l.tenant || {};
+      function txt(v) { return v == null || v === '' ? '' : String(v); }
+      return {
+        ocorrenciaId: txt(data.occurrenceId || o.id),
+        situacao: txt(o.situationType),
+        subSituacao: txt(o.subSituationType),
+        statusOcorrencia: txt(o.status),
+        rastreado: o.isTracked ? 'sim' : 'não',
+        posicaoValida: o.validLastPosition ? 'sim' : 'não',
+        acionamento: txt(data.actuationDate),
+        aceite: txt(data.acceptDate),
+        tratamento: txt(data.treatmentDate),
+        statusAcionamento: txt(data.actuationStatusType),
+        codigoVeiculo: txt(tv.code),
+        chassi: txt(tv.serialNumber),
+        ano: txt(tv.yearManufacture) + (tv.yearModel && tv.yearModel !== tv.yearManufacture ? '/' + txt(tv.yearModel) : ''),
+        frota: txt(tv.fleetCode),
+        statusVeiculo: txt(tv.currentStatusName || tv.statusName),
+        unidade: txt(tv.currentSubsidiaryName || tv.subsidiaryName),
+        familia: txt(tv.family),
+        segmento: txt(tv.segment),
+        categoria: txt(tv.categoryName),
+        corOriginal: txt(tv.originalColor),
+        combustivel: txt(tv.fuel),
+        valorVeiculo: txt(tv.value),
+        odometroVeiculo: txt(tv.odometer),
+        contrato: txt(l.number),
+        statusContrato: txt(l.statusName),
+        retirada: txt(l.withdrawDate || l.withdrawalDate),
+        devolucao: txt(l.returnDate),
+        loja: txt(l.withdrawSubsidiaryName || l.openingSubsidiaryName),
+        valorContrato: txt(l.contractValue),
+        prestador: txt(pr.name),
+        responsavelAcionamento: txt(data.user && data.user.name),
+        emailResponsavel: txt(data.user && data.user.email),
+        responsavelPrestador: txt(pr.responsibleName),
+        documentoResponsavelPrestador: txt(pr.responsibleDocument),
+        pessoa: {
+          nome: txt(t.name),
+          documento: txt(t.document),
+          nascimento: txt(t.birthdate),
+          idade: txt(t.ages),
+          estadoCivil: txt(t.maritalStatus),
+          sexo: txt(t.gender),
+          telefone: txt(t.telephone),
+          celular: txt(t.cellphone),
+          cnh: txt(t.licenseNumber),
+          categoriaCnh: txt(t.licenseCategory),
+          validadeCnh: txt(t.licenseValidity),
+          endereco: [txt(t.street), txt(t.number), txt(t.complement)].filter(Boolean).join(', '),
+          bairro: txt(t.district),
+          cidade: [txt(t.city), txt(t.state)].filter(Boolean).join('/'),
+          cep: txt(t.postalCode),
+          pais: txt(t.country),
+          foto: txt(t.photo),
+          fotoCnh: txt(t.licensePhoto),
+          locacoesAnteriores: txt(t.previouRentalQuantity),
+          mediaLocacoes: txt(t.previousRentalAverage),
+          vetorId: txt(t.vetorId)
+        },
+        condutoresAdicionais: (l.additionalDriverList || []).map(function (a) {
+          return { nome: txt(a.name), documento: txt(a.document), cnh: txt(a.licenseNumber) };
+        })
+      };
+    }
+
+    function beep() {
+      try {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        var ctx = new Ctx();
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.connect(g); g.connect(ctx.destination);
+        o.type = 'sine'; o.frequency.value = 880;
+        g.gain.setValueAtTime(0.0001, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+        o.start(); o.stop(ctx.currentTime + 0.36);
+      } catch (e) { }
+    }
+    function notificar(texto, titulo) {
+      try {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(titulo || 'GeoBusca — movimento detectado', { body: texto });
+        }
+      } catch (e) { }
+    }
+    function dispararAlerta(c, pos, ant, dist) {
+      var maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(pos.lat + ',' + pos.lng);
+      var textoSimples = 'Placa ' + (c.placa || '—') + ' mudou de posição. ' + pos.endereco + ' (' + maps + ')';
+      if (cfg.alertas) { beep(); notificar(textoSimples); }
+    }
+
+    function dispararAlertaIgnicao(c, pos, ligou) {
+      var maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(pos.lat + ',' + pos.lng);
+      var titulo = ligou ? 'Veículo LIGADO' : 'Veículo DESLIGADO';
+      var textoSimples = titulo + ' — Placa ' + (c.placa || '—') + '. ' + pos.endereco + ' (' + maps + ')';
+      if (cfg.alertas) { beep(); notificar(textoSimples, 'GeoBusca — ' + titulo); }
+    }
+
+    // Guarda a data real do link original quando aparece uma posição mais nova que a conhecida.
+    function registrarAtualizacaoLink(c, pos, quando) {
+      var linkMs = Number(pos && pos.linkMs) || 0;
+      if (linkMs <= (Number(c.ultimaAtualizacaoLinkMs) || 0)) return;
+      c.ultimaAtualizacaoLinkMs = linkMs;
+      c.ultimaAtualizacaoLink = (pos && pos.linkAtualizadoEm) || '';
+      c.ultimaConsultaComNovidade = quando || Date.now();
+      c.modificadoEm = Date.now();
+      c.revisao = (Number(c.revisao) || 0) + 1;
+    }
+
+    function aplicarPosicao(c, pos, dadosBrutos, origem) {
+      var ant = c.historico[c.historico.length - 1] || null;
+      var mudou = !ant || ant.lat !== pos.lat || ant.lng !== pos.lng || ant.eventDate !== pos.eventDate;
+      var agoraConsulta = Date.now();
+      registrarAtualizacaoLink(c, pos, agoraConsulta);
+      c.status = 'ok';
+      c.erro = origem === 'historico' ? 'Link original expirado; usando o último evento oficial da SAT.' : '';
+      c.ultimaConsulta = agoraConsulta;
+      c.modificadoEm = agoraConsulta;
+      c.revisao = (Number(c.revisao) || 0) + 1;
+      c.fontePosicao = origem || 'link';
+      if (c.fontePosicao === 'link') c.linkInativo = false;
+      else if (c.fontePosicao === 'historico') c.linkInativo = true;
+      c.sat = extrairDadosSAT(dadosBrutos);
+      if (pos.imei) c.imei = pos.imei;
+      if (mudou) {
+        c.historico.push(pos);
+        if (c.historico.length > 400) c.historico.shift();
+        if (ant) {
+          var dist = distanciaMetros(ant, pos);
+          var mudouIgnicao = !!(pos.ignicao && ant.ignicao && pos.ignicao !== ant.ignicao);
+          if (!mudouIgnicao && (dist >= 5 || norm(ant.endereco) !== norm(pos.endereco))) dispararAlerta(c, pos, ant, dist);
+        }
+      }
+      if (pos.ignicao && pos.ignicao !== c.ultimaIgnicao) {
+        if (c.ultimaIgnicao) dispararAlertaIgnicao(c, pos, pos.ignicao === 'on');
+        c.ultimaIgnicao = pos.ignicao;
+      }
+      salvarCasos();
+      if (origem !== 'historico') carregarHistoricoSAT(c, false);
+      if (c.id === atualId) renderCaso();
+    }
+
+    // SAT fora do ar: mantém a última posição conhecida e avisa, em vez de apagar o mapa.
+    function marcarCache(c, msg) {
+      if (!c) return;
+      c.status = 'cache';
+      c.erro = String(msg || 'SAT indisponível.').slice(0, 200);
+      c.ultimaConsulta = Date.now();
+      c.modificadoEm = Date.now();
+      c.revisao = (Number(c.revisao) || 0) + 1;
+      c.fontePosicao = 'cache';
+      salvarCasos();
+      if (c.id === atualId) renderCaso();
+    }
+
+    function consultar(c, forcar) {
+      if (!c || c.ocupado) return;
+      c.ocupado = true;
+      c.inicioConsulta = Date.now();
+      renderLista(); renderStatus();
+
+      var ctrl = null, timer = null;
+      function finalizar() {
+        if (timer) clearTimeout(timer);
+        c.inicioConsulta = 0;
+        // Link expirado não melhora a cada 2 min: reconsulta espaçada até o usuário colar o novo.
+        var intervalo = c.linkInativo ? Math.max(cfg.intervalo, 15 * 60000) : cfg.intervalo;
+        c.proximaConsulta = Date.now() + intervalo;
+        c.ocupado = false;
+        renderLista(); renderStatus();
+      }
+      try {
+        var opcoes = { cache: 'no-store', headers: { 'ngrok-skip-browser-warning': '1' } };
+        if (typeof AbortController !== 'undefined') {
+          ctrl = new AbortController();
+          opcoes.signal = ctrl.signal;
+          timer = setTimeout(function () { ctrl.abort(); }, 30000);
+        }
+        var urlConsulta = '/api/posicao?hash=' + encodeURIComponent(c.hash) + '&code=' + encodeURIComponent(c.code) + (forcar ? '&forcar=1' : '');
+        fetch(urlConsulta, opcoes)
+          .then(function (r) {
+            return r.text().then(function (txt) {
+              var data;
+              try { data = JSON.parse(txt); } catch (e) { throw new Error(txt.slice(0, 160) || 'Resposta inválida da API.'); }
+              if (!r.ok) throw new Error(data.erro || ('HTTP ' + r.status));
+              return data;
+            });
+          })
+          .then(function (data) {
+            var pos = extrairPosicao(data);
+            if (!pos) throw new Error('A API não retornou uma posição válida.');
+            var emCache = !!(data && data._cache);
+            aplicarPosicao(c, pos, data, emCache ? 'cache' : 'link');
+            if (emCache) {
+              var idade = Math.round(Number(data._cacheIdadeSeg) || 0);
+              marcarCache(c, 'SAT indisponível; última posição em cache do servidor' +
+                (idade ? ' (' + idade + ' s)' : '') + '.');
+            }
+          })
+          .catch(function (e) {
+            var msg = (e && e.name === 'AbortError') ? 'Tempo esgotado na consulta.' : (e && e.message ? e.message : String(e));
+            // Link original expirado/código inválido: usa o último evento oficial da SAT pelo IMEI.
+            if (/404|não localizado|nao localizado|expirou|expirad/i.test(msg)) {
+              c.linkInativo = true;
+              c.linkInativoEm = Date.now();
+            }
+            if (c.imei && /404|não localizado|nao localizado|expirou|expirad/i.test(msg)) {
+              var urlHist = '/api/historico?imei=' + encodeURIComponent(c.imei) + '&forcar=1';
+              return fetch(urlHist, opcoes)
+                .then(function (r) {
+                  return r.text().then(function (txt) {
+                    var j;
+                    try { j = JSON.parse(txt); } catch (erro) { throw new Error(txt.slice(0, 120) || 'Resposta inválida.'); }
+                    if (!r.ok) throw new Error(j.erro || ('HTTP ' + r.status));
+                    return j;
+                  });
+                })
+                .then(function (j) {
+                  var lista = (j && j.data) || [];
+                  var maisNovo = null, maiorMs = 0;
+                  lista.forEach(function (p) {
+                    var ms = msSAT(p.eventDate || p.receivingDate);
+                    if (ms > maiorMs) { maiorMs = ms; maisNovo = p; }
+                  });
+                  var pos = maisNovo && extrairPosicao(maisNovo);
+                  if (!pos) throw new Error('Link original expirou e a SAT não trouxe posição pelo IMEI.');
+                  aplicarPosicao(c, pos, maisNovo, 'historico');
+                })
+                .catch(function (e2) {
+                  marcarCache(c, 'SAT indisponível: ' + (e2 && e2.message ? e2.message : String(e2)));
+                });
+              return;
+            }
+            marcarCache(c, msg);
+          })
+          .then(finalizar, finalizar);
+      } catch (e) {
+        marcarCache(c, e.message || String(e));
+        finalizar();
+      }
+    }
+
+    // Todos os estilos abaixo são gratuitos e não pedem chave de API.
+    // A CARTO passou a estampar "API KEY REQUIRED" nos tiles; por isso não é mais usada.
+    function camadasTiles(estilo) {
+      if (estilo === 'satellite') {
+        return [L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 19,
+          attribution: 'Imagens &copy; Esri, Maxar, Earthstar Geographics'
+        })];
+      }
+      if (estilo === 'claro') {
+        return [L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        })];
+      }
+      // O "Dark Gray Canvas" da Esri só tem dados até o zoom 16; acima disso mostra
+      // "Map data not available". Usamos o OpenStreetMap tingido de escuro via CSS:
+      // funciona em qualquer zoom e não exige chave.
+      return [L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        className: 'tiles-escuros',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+      })];
+    }
+    function aplicarEstiloMapa() {
+      if (!mapa) return;
+      camadasMapa.forEach(function (camada) { mapa.removeLayer(camada); });
+      camadasMapa = camadasTiles(cfg.estiloMapa || 'escuro');
+      camadasMapa.forEach(function (camada) { camada.addTo(mapa); });
+      // De trás para frente: base fica no fundo, rótulos acima dela, marcadores na frente.
+      camadasMapa.slice().reverse().forEach(function (camada) { camada.bringToBack(); });
+    }
+    function veiculoAtual() {
+      var c = casoAtual();
+      return c && c.historico.length ? c.historico[c.historico.length - 1] : null;
+    }
+    function centrarNoVeiculo(zoom) {
+      var p = veiculoAtual();
+      if (!mapa || !p) return;
+      var z = Math.min(Math.max(zoom || Math.max(mapa.getZoom(), 16), 15), 18);
+      mapa.setView([p.lat, p.lng], z, { animate: false });
+    }
+    function atualizarBotaoSeguir() {
+      var b = $('btnSeguir');
+      if (!b) return;
+      var ligado = mapa && mapa._seguirVeiculo !== false;
+      b.textContent = ligado ? 'Seguindo veículo' : 'Seguir veículo';
+      b.classList.toggle('primary', !!ligado);
+      b.hidden = !cfg.mostrarRota || navegando;
+    }
+    function initMapa() {
+      mapa = L.map('mapa', { zoomControl: true }).setView([-5.08655, -42.689137], 16);
+      mapa._seguirVeiculo = true;
+      atualizarBotaoSeguir();
+      aplicarEstiloMapa();
+      // Sem linha de trajeto: o mapa mostra só a posição atual, os pontos e os agrupamentos.
+      agrupamentos = L.layerGroup().addTo(mapa);
+      marcador = L.marker([0, 0], {
+        icon: L.divIcon({ className: 'meu-marker', html: '<div class="ponto"></div>', iconSize: [20, 20], iconAnchor: [10, 10] })
+      }).addTo(mapa);
+      marcadorCelular = L.marker([0, 0], {
+        icon: L.divIcon({ className: 'meu-marker', html: '<div class="ponto" style="background:var(--success);box-shadow:0 0 0 5px rgba(21,128,61,.20),0 2px 8px rgba(16,24,40,.28)"></div>', iconSize: [20, 20], iconAnchor: [10, 10] })
+      });
+    }
+    function atualizarCelularNoMapa(d) {
+      if (!mapa || !marcadorCelular || !d || d.lat == null || d.lng == null) return;
+      posicaoCelular = { lat: Number(d.lat), lng: Number(d.lng) };
+      marcadorCelular.setLatLng([d.lat, d.lng]);
+      if (!mapa.hasLayer(marcadorCelular)) marcadorCelular.addTo(mapa);
+      var quando = new Date(d.recebidoEm || d.hora || Date.now());
+      marcadorCelular.bindPopup('<b>Você (celular)</b><br>' + esc(isNaN(quando.getTime()) ? '' : quando.toLocaleString('pt-BR')));
+    }
+    function carregarLocalizacaoCelular() {
+      if (navegando) return; // durante a navegação o GPS local manda
+      fetch('/api/celular', { cache: 'no-store', headers: { 'ngrok-skip-browser-warning': '1' } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (d && d.ok !== false) { atualizarCelularNoMapa(d); atualizarRota(false); } })
+        .catch(function () { });
+    }
+    function carregarLinkPublico() {
+      fetch('/api/link', { cache: 'no-store', headers: { 'ngrok-skip-browser-warning': '1' } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          var b = $('linkBanner');
+          var url = d && d.link;
+          if (!url) { b.hidden = true; return; }
+          b.hidden = false;
+          b.className = 'link-cantoneira' + (d.fixo ? ' fixo' : '');
+          $('linkRotulo').textContent = d.fixo ? 'Link fixo (não expira)' : 'Link temporário';
+          $('linkUrl').textContent = url;
+          ultimoLinkPublico = url;
+        })
+        .catch(function () { });
+    }
+    // Se o token opcional estiver ativo, o link copiado já sai com ele.
+    function linkComToken(url) {
+      if (!url) return url;
+      var m = location.search.match(/[?&]token=([^&]+)/);
+      if (!m) return url;
+      var valor = m[1];
+      try { valor = decodeURIComponent(valor); } catch (e) { }
+      var sep = url.indexOf('?') >= 0 ? '&' : '?';
+      return url + sep + 'token=' + encodeURIComponent(valor);
+    }
+
+    // Histórico oficial da SAT: eventos de posição gravados pelo próprio rastreador.
+    function chavePosicao(p) {
+      return [p.eventDate || '', Number(p.lat).toFixed(6), Number(p.lng).toFixed(6)].join('|');
+    }
+    function pontoValido(p) {
+      if (!p) return false;
+      var lat = Number(p.lat), lng = Number(p.lng);
+      return isFinite(lat) && isFinite(lng) && !(lat === 0 && lng === 0);
+    }
+    function carregarHistoricoSAT(c, forcar) {
+      if (!c || !c.imei || historicoSATEmAndamento) return;
+      if (!forcar && c.ultimoHistoricoSAT && Date.now() - c.ultimoHistoricoSAT < 300000) return;
+      historicoSATEmAndamento = true;
+      var info = $('infoHistoricoSAT');
+      if (c.id === atualId) info.textContent = 'Buscando eventos de posição no histórico da SAT...';
+      var urlHistorico = '/api/historico?imei=' + encodeURIComponent(c.imei) + (forcar ? '&forcar=1' : '');
+      fetch(urlHistorico, { cache: 'no-store', headers: { 'ngrok-skip-browser-warning': '1' } })
+        .then(function (r) {
+          return r.text().then(function (txt) {
+            var j;
+            try { j = JSON.parse(txt); } catch (e) { throw new Error(txt.slice(0, 120) || 'Resposta inválida.'); }
+            if (!r.ok) throw new Error(j.erro || ('HTTP ' + r.status));
+            return j;
+          });
+        })
+        .then(function (j) {
+          var lista = (j && j.data) || [];
+          var emCache = !!(j && j._cache);
+          var existentes = {};
+          c.historico.forEach(function (p) { existentes[chavePosicao(p)] = true; });
+          var adicionados = 0, maisNovo = null;
+          lista.forEach(function (p) {
+            var quando = msSAT(p.eventDate || p.receivingDate) || Date.now();
+            var item = extrairPosicao(p, quando);
+            if (!item) return;
+            var ch = chavePosicao(item);
+            if (existentes[ch]) return;
+            existentes[ch] = true;
+            c.historico.push(item);
+            adicionados++;
+            if (item.linkMs && (!maisNovo || item.linkMs > maisNovo.linkMs)) maisNovo = item;
+          });
+          c.historico.sort(function (a, b) {
+            return msSAT(a.eventDate) - msSAT(b.eventDate);
+          });
+          if (c.historico.length > 400) c.historico.splice(0, c.historico.length - 400);
+          if (maisNovo) registrarAtualizacaoLink(c, maisNovo, Date.now());
+          if (adicionados) {
+            c.modificadoEm = Date.now();
+            c.revisao = (Number(c.revisao) || 0) + 1;
+          }
+          c.historicoSAT = { total: lista.length, adicionados: adicionados, hora: Date.now() };
+          c.ultimoHistoricoSAT = Date.now();
+          if (c.id === atualId) {
+            info.textContent = (emCache ? 'Histórico em cache (SAT indisponível): ' : 'Histórico SAT: ') +
+              lista.length + ' evento(s) recebido(s)' +
+              (adicionados ? ' · ' + adicionados + ' novo(s) ponto(s) no mapa' : ' · sem pontos novos') +
+              ' · ' + new Date().toLocaleTimeString('pt-BR');
+          }
+          salvarCasos();
+          if (c.id === atualId) renderCaso();
+        })
+        .catch(function (e) {
+          if (c.id === atualId) {
+            info.textContent = 'Histórico SAT indisponível: ' + (e && e.message ? e.message : 'erro') + '. Toque em Buscar histórico SAT para tentar de novo.';
+          }
+        })
+        .then(function () { historicoSATEmAndamento = false; }, function () { historicoSATEmAndamento = false; });
+    }
+    function iniciarLocalizacaoAutomatica(imediato) {
+      if (timerLocalizacao) return;
+      timerLocalizacao = setInterval(function () { enviarMinhaLocalizacao(true); }, 60000);
+      if (imediato) enviarMinhaLocalizacao(true);
+    }
+    function pararLocalizacaoAutomatica() {
+      if (timerLocalizacao) { clearInterval(timerLocalizacao); timerLocalizacao = null; }
+    }
+    function enviarMinhaLocalizacao(automatico) {
+      var el = $('statusLocalizacao');
+      if (!navigator.geolocation) { el.className = 'erro'; el.textContent = 'Este navegador não tem GPS.'; return; }
+      el.className = ''; el.textContent = 'Lendo a localização...';
+      navigator.geolocation.getCurrentPosition(function (p) {
+        var dados = { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy, hora: new Date(p.timestamp).toISOString() };
+        fetch('/api/celular', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
+          body: JSON.stringify(dados)
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (!j.ok) throw new Error('falha');
+            el.className = 'ok';
+            el.textContent = 'Localização enviada: ' + dados.lat.toFixed(5) + ', ' + dados.lng.toFixed(5);
+            if (!timerLocalizacao) {
+              iniciarLocalizacaoAutomatica(false);
+              el.textContent += ' · envio automático ativado';
+            }
+            if (!cfg.enviarLocalizacao) {
+              cfg.enviarLocalizacao = true;
+              $('enviarLocalizacao').checked = true;
+              salvarCfg();
+            }
+            atualizarCelularNoMapa({ lat: dados.lat, lng: dados.lng, recebidoEm: dados.hora });
+            atualizarRota(false);
+          })
+          .catch(function () { el.className = 'erro'; el.textContent = 'Não consegui enviar a localização.'; });
+      }, function (e) {
+        el.className = 'erro';
+        el.textContent = e && e.code === 1 ? 'Permissão de localização negada.' : 'Não consegui ler o GPS.';
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    }
+    // Rumo em graus (0 = norte) entre dois pontos, para girar o marcador e as setas.
+    function rumoEntre(a, b) {
+      var la1 = a[0] * Math.PI / 180, la2 = b[0] * Math.PI / 180;
+      var dl = (b[1] - a[1]) * Math.PI / 180;
+      var y = Math.sin(dl) * Math.cos(la2);
+      var x = Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dl);
+      return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    }
+    function iconeVeiculo(graus) {
+      return L.divIcon({
+        className: 'meu-marker',
+        html: '<div class="veiculo-marker" style="--rumo:' + graus + 'deg"><span>↑</span></div>',
+        iconSize: [28, 28], iconAnchor: [14, 14]
+      });
+    }
+    function atualizarIconeVeiculo(historico) {
+      var ultimo = historico[historico.length - 1];
+      var graus = Number(ultimo && ultimo.rumo);
+      if (!isFinite(graus) && historico.length > 1) {
+        var ant = historico[historico.length - 2];
+        if (ant.lat !== ultimo.lat || ant.lng !== ultimo.lng) {
+          graus = rumoEntre([ant.lat, ant.lng], [ultimo.lat, ultimo.lng]);
+        }
+      }
+      graus = isFinite(graus) ? Math.round(graus) : 0;
+      if (marcador._rumoIcone !== graus) {
+        marcador.setIcon(iconeVeiculo(graus));
+        marcador._rumoIcone = graus;
+      }
+    }
+    function reconstruirAgrupamentos(historico) {
+      agrupamentos.clearLayers();
+      if (!cfg.agruparAntigos || historico.length < 40) return;
+      var corte = Date.now() - 30 * 60000;
+      var grupos = {};
+      historico.forEach(function (p) {
+        var ms = Number(p.ts) || msSAT(p.eventDate);
+        if (ms > corte) return;
+        var k = Math.round(p.lat / 0.0008) + '|' + Math.round(p.lng / 0.0008);
+        (grupos[k] = grupos[k] || []).push(p);
+      });
+      Object.keys(grupos).forEach(function (k) {
+        var g = grupos[k];
+        if (g.length < 3) return;
+        var lat = 0, lng = 0;
+        g.forEach(function (p) { lat += p.lat; lng += p.lng; });
+        L.circleMarker([lat / g.length, lng / g.length], {
+          radius: Math.min(16, 7 + Math.log(g.length + 1) * 2),
+          color: '#ffffff', weight: 1.5, fillColor: '#2563eb', fillOpacity: .35,
+          className: 'ponto-cluster'
+        }).bindTooltip(g.length + ' posições antigas').addTo(agrupamentos);
+      });
+    }
+    function atualizarMapa(c) {
+      if (!mapa) return;
+      var pts = c.historico.map(function (p) { return [p.lat, p.lng]; });
+      reconstruirAgrupamentos(c.historico);
+      if (!pts.length) return;
+      var ult = pts[pts.length - 1];
+      var ultimo = c.historico[c.historico.length - 1];
+      marcador.setLatLng(ult);
+      atualizarIconeVeiculo(c.historico);
+      marcador.bindPopup('<b>' + esc(c.placa || 'Veículo') + '</b><br>' + esc(ultimo.endereco) + '<br>' + esc(formatarData(ultimo.eventDate)));
+      if (!mapa._ajustado || pts.length === 1) {
+        mapa.setView(ult, 16);
+        mapa._ajustado = true;
+      } else if (!navegando && mapa._seguirVeiculo !== false) {
+        // Sem linha de trajeto, mantenha o foco no veículo. A rota do celular
+        // ajusta o enquadramento por conta própria quando está ativa.
+        centrarNoVeiculo();
+      }
+      setTimeout(function () { mapa.invalidateSize(); }, 50);
+    }
+
+    // Rota do celular (quem está vendo) até o veículo, usando OpenStreetMap (OSRM, sem chave).
+    function limparRota() {
+      if (rotaLinha && mapa) { mapa.removeLayer(rotaLinha); rotaLinha = null; }
+    }
+    function aplicarRotaNoMapa(dados) {
+      if (!mapa || !dados) return;
+      limparRota();
+      rotaLinha = L.polyline(dados.pontos, {
+        color: dados.reta ? '#f59e0b' : '#22c55e',
+        weight: 6, opacity: 1, lineCap: 'round', lineJoin: 'round',
+        dashArray: dados.reta ? '8 8' : ''
+      }).addTo(mapa);
+      var b = $('rotaBadge');
+      b.hidden = false;
+      b.className = 'rota-badge' + (dados.reta ? ' erro' : ' pronta');
+      var txt = 'Rota até o veículo: ' + (dados.distancia / 1000).toFixed(1).replace('.', ',') + ' km';
+      if (dados.duracao != null) txt += ' · ~' + Math.round(dados.duracao / 60) + ' min';
+      txt += dados.reta ? ' (linha reta — serviço de rotas indisponível)'
+        : ' · atualizada ' + new Date(dados.hora).toLocaleTimeString('pt-BR');
+      b.textContent = txt;
+      if (!navegando && !mapa._rotaAjustada && dados.pontos.length > 1) {
+        if (mapa._seguirVeiculo !== false) centrarNoVeiculo(16);
+        else mapa.fitBounds(L.latLngBounds(dados.pontos).pad(0.15), { maxZoom: 16 });
+        mapa._rotaAjustada = true;
+      }
+      atualizarBotaoSeguir();
+      atualizarGuiado();
+    }
+    function atualizarRota(forcar) {
+      var b = $('rotaBadge');
+      var c = casoAtual();
+      if (!c || !cfg.mostrarRota) { limparRota(); b.hidden = true; return; }
+      var ult = c.historico[c.historico.length - 1] || null;
+      if (!ult || !posicaoCelular) {
+        limparRota();
+        b.hidden = false; b.className = 'rota-badge';
+        b.textContent = !ult ? 'Rota: aguardando posição do veículo'
+          : 'Rota: permita o GPS do celular para calcular o caminho';
+        return;
+      }
+      var chave = [posicaoCelular.lat.toFixed(4), posicaoCelular.lng.toFixed(4), ult.lat.toFixed(4), ult.lng.toFixed(4)].join(',');
+      if (!forcar && chave === rotaCache.chave && Date.now() - rotaCache.hora < 60000) {
+        aplicarRotaNoMapa(rotaCache);
+        return;
+      }
+      if (rotaEmAndamento) return;
+      rotaEmAndamento = true;
+      b.hidden = false; b.className = 'rota-badge'; b.textContent = 'Calculando rota...';
+      var origem = posicaoCelular.lng.toFixed(6) + ',' + posicaoCelular.lat.toFixed(6);
+      var destino = ult.lng.toFixed(6) + ',' + ult.lat.toFixed(6);
+      var url = 'https://router.project-osrm.org/route/v1/driving/' + origem + ';' + destino +
+        '?overview=full&geometries=geojson&alternatives=false&steps=true';
+      var ctrl = null, timer = null;
+      try {
+        var opcoes = { cache: 'no-store' };
+        if (typeof AbortController !== 'undefined') {
+          ctrl = new AbortController(); opcoes.signal = ctrl.signal;
+          timer = setTimeout(function () { ctrl.abort(); }, 20000);
+        }
+        fetch(url, opcoes)
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          })
+          .then(function (j) {
+            var rota = j && j.routes && j.routes[0];
+            if (!rota || !rota.geometry || !rota.geometry.coordinates.length) throw new Error('sem rota');
+            var passos = ((rota.legs && rota.legs[0] && rota.legs[0].steps) || []).map(function (s) {
+              var man = s.maneuver || {};
+              return { dist: s.distance, nome: s.name, tipo: man.type, modifier: man.modifier };
+            });
+            var dados = {
+              pontos: rota.geometry.coordinates.map(function (p) { return [p[1], p[0]]; }),
+              distancia: rota.distance, duracao: rota.duration, passos: passos,
+              chave: chave, hora: Date.now(), reta: false
+            };
+            rotaCache = dados;
+            aplicarRotaNoMapa(dados);
+          })
+          .catch(function () {
+            var dados = {
+              pontos: [[posicaoCelular.lat, posicaoCelular.lng], [ult.lat, ult.lng]],
+              distancia: distanciaMetros(posicaoCelular, ult), duracao: null,
+              chave: chave, hora: Date.now(), reta: true
+            };
+            rotaCache = dados;
+            aplicarRotaNoMapa(dados);
+          })
+          .then(function () {
+            if (timer) clearTimeout(timer);
+            rotaEmAndamento = false;
+          }, function () {
+            if (timer) clearTimeout(timer);
+            rotaEmAndamento = false;
+          });
+      } catch (e) { rotaEmAndamento = false; }
+    }
+
+    function renderLista() {
+      var el = $('listaCasos');
+      if (!casos.length) { el.innerHTML = '<small style="color:var(--muted)">Nenhum caso ainda.</small>'; return; }
+      el.innerHTML = '';
+      casos.forEach(function (c) {
+        var b = document.createElement('button');
+        b.className = 'caso-item' + (c.id === atualId ? ' ativo' : '');
+        var cls = c.ocupado ? 's-busy' : (c.status === 'erro' ? 's-erro' : (c.status === 'cache' ? 's-aviso' : (c.status === 'ok' ? 's-ok' : 's-busy')));
+        b.innerHTML = '<span><span class="ponto-status ' + cls + '"></span><b>' + esc(c.placa || 'Sem placa') + '</b>' +
+          '<small>' + esc(c.operacao || 'GeoBusca') + ' · ' + (c.ultimaConsulta ? new Date(c.ultimaConsulta).toLocaleTimeString('pt-BR') : 'aguardando...') + '</small></span>' +
+          '<small>' + (c.historico.length || 0) + ' pts</small>';
+        b.onclick = function () {
+          atualId = c.id;
+          if (navegando) pararNavegacao();
+          if (mapa) { mapa._ajustado = false; mapa._rotaAjustada = false; }
+          renderTudo();
+        };
+        el.appendChild(b);
+      });
+    }
+
+    function renderStatus() {
+      var c = casoAtual();
+      if (!c) return;
+      var b = $('badgeStatus');
+      var fallback = c.fontePosicao === 'historico';
+      var emCache = c.status === 'cache' || c.fontePosicao === 'cache';
+      b.className = 'badge' + (c.status === 'erro' || fallback ? ' erro' : (emCache ? ' atencao' : ''));
+      b.textContent = c.ocupado ? 'Consultando...' : (c.status === 'erro' ? 'Erro na consulta' :
+        (emCache ? 'Em cache' : (fallback ? 'Histórico SAT' : (c.status === 'ok' ? 'Monitorando' : 'Aguardando'))));
+      var seg = Math.max(0, Math.ceil(((c.proximaConsulta || Date.now()) - Date.now()) / 1000));
+      $('contador').textContent = c.linkInativo
+        ? 'Link expirado — cole o novo link da SAT para voltar a atualizar'
+        : 'Próxima atualização em ' + seg + 's';
+      if (c.erro) $('contador').title = c.erro;
+      var total = casos.reduce(function (s, x) { return s + x.historico.length; }, 0);
+      var v = casos.length === 1 ? 'veículo' : 'veículos';
+      var p = total === 1 ? 'posição' : 'posições';
+      $('relatorio').innerHTML = '<span class="rel-long">' + casos.length + ' ' + v + ' · ' + total + ' ' + p + '</span>' +
+        '<span class="rel-curto">' + casos.length + ' ' + v + ' · ' + total + ' pts</span>';
+      var ver = verificacaoLink(casoAtual());
+      var vb = $('verificacaoBadge');
+      vb.className = 'verificacao-badge' + ver.classe;
+      vb.textContent = ver.texto;
+      var btnNovoLink = $('btnColarNovoLink');
+      if (btnNovoLink) btnNovoLink.hidden = !(c && c.linkInativo);
+    }
+
+    // Compara a última consulta do painel com a atualização real informada pelo link original
+    // (a data mais recente entre evento, recebimento e gravação devolvidos pela SAT).
+    function verificacaoLink(c) {
+      if (!c) return { texto: 'Nenhum veículo selecionado.', classe: '' };
+      if (!c.ultimaConsulta) return { texto: 'Aguardando a primeira consulta ao link original.', classe: '' };
+      if (c.linkInativo) {
+        return {
+          texto: 'Link da SAT expirado · toque em “Colar novo link da SAT” para voltar a acompanhar' +
+            (c.ultimaAtualizacaoLinkMs ? ' · último evento: ' + new Date(c.ultimaAtualizacaoLinkMs).toLocaleString('pt-BR') : ''),
+          classe: ' atencao'
+        };
+      }
+      if (c.status === 'cache' || c.fontePosicao === 'cache') {
+        return {
+          texto: 'SAT indisponível às ' + new Date(c.ultimaConsulta).toLocaleTimeString('pt-BR') +
+            ' — mantendo a última posição em cache. ' + String(c.erro || '').slice(0, 70),
+          classe: ' atencao'
+        };
+      }
+      if (c.status === 'erro') {
+        return {
+          texto: 'Última consulta falhou às ' + new Date(c.ultimaConsulta).toLocaleTimeString('pt-BR') +
+            ' — ' + String(c.erro || 'erro').slice(0, 60),
+          classe: ' atencao'
+        };
+      }
+      if (c.fontePosicao === 'historico') {
+        return {
+          texto: 'Link expirado · usando o último evento oficial da SAT' +
+            (c.ultimaAtualizacaoLinkMs ? ' às ' + new Date(c.ultimaAtualizacaoLinkMs).toLocaleTimeString('pt-BR') : ''),
+          classe: ' atencao'
+        };
+      }
+      var linkMs = Number(c.ultimaAtualizacaoLinkMs) || 0;
+      if (!linkMs) return { texto: 'Link original sem data de atualização disponível.', classe: ' atencao' };
+      var diffMs = c.ultimaConsulta - linkMs;
+      var linkHora = new Date(linkMs).toLocaleTimeString('pt-BR');
+      var painelHora = new Date(c.ultimaConsulta).toLocaleTimeString('pt-BR');
+      var minutos = Math.abs(Math.round(diffMs / 60000));
+      if (diffMs < -60000) {
+        var atraso = minutos < 1 ? 'momentos depois' : (minutos + ' min depois');
+        return {
+          texto: 'Pendente · link original atualizado às ' + linkHora + ' (' + atraso +
+            ' da última consulta: ' + painelHora + ')',
+          classe: ' atencao'
+        };
+      }
+      var detalhe = c.ultimaConsulta === c.ultimaConsultaComNovidade ? 'nova posição detectada' : 'sem nova posição';
+      var quando = minutos < 1 ? 'no mesmo minuto' : (minutos + ' min antes');
+      return {
+        texto: 'Verificado · link original: ' + linkHora + ' · painel: ' + painelHora +
+          ' · ' + quando + ' da consulta · ' + detalhe,
+        classe: ' ok'
+      };
+    }
+
+    function renderDetalhes(c) {
+      var ult = c.historico[c.historico.length - 1] || null;
+      var painel = $('detalhes');
+      var anterior = painel.querySelector('.sat-detalhes');
+      var satAberto = anterior ? anterior.open : false;
+      var anteriorP = painel.querySelector('.pessoais-detalhes');
+      var pessoalAberto = anteriorP ? anteriorP.open : false;
+      function det(k, v, grande) { return '<div class="det"><div class="k">' + k + '</div><div class="v' + (grande ? ' grande' : '') + '">' + esc(v || '—') + '</div></div>'; }
+      var html = '';
+      html += det('Placa', c.placa, true);
+      html += det('Operação', c.operacao);
+      html += det('Marca / Modelo', c.modelo);
+      html += det('Cor', c.cor);
+      html += det('Tipo de evento', c.tipoEvento);
+      html += det('Tipo de ocorrência', c.tipoOcorrencia);
+      html += det('Endereço informado', c.endereco);
+      html += det('Última posição', ult ? formatarData(ult.eventDate) : 'Aguardando primeira consulta');
+      html += det('Endereço da posição', ult ? ult.endereco : '—');
+      html += det('Coordenadas', ult ? (ult.lat.toFixed(5) + ', ' + ult.lng.toFixed(5)) : '—');
+      html += det('Velocidade', ult ? (ult.velocidade + ' km/h') : '—');
+      html += det('Ignição', ult ? (ult.ignicao === 'on' ? 'LIGADA' : ult.ignicao === 'off' ? 'DESLIGADA' : '—') : '—');
+      html += det('Bateria externa', ult && ult.bateria != null ? (ult.bateria + ' V') : '—');
+      html += det('Sinal / Satélites', ult ? ((ult.sinal != null ? ult.sinal : '—') + ' / ' + (ult.satelites != null ? ult.satelites : '—')) : '—');
+      html += det('Evento do rastreador', ult ? ult.evento : '—');
+      html += det('Rumo', ult && ult.rumo != null ? (ult.rumo + '°') : '—');
+      html += det('Velocidade da via', ult && ult.velocidadeVia != null ? (ult.velocidadeVia + ' km/h') : '—');
+      html += det('Bateria interna', ult && ult.bateriaInterna != null ? (ult.bateriaInterna + ' V') : '—');
+      html += det('CEP / bairro', ult ? ((ult.cep || '—') + ' · ' + (ult.bairro || '—')) : '—');
+      html += det('Recebido em', ult ? formatarData(ult.recebidoEm) : '—');
+      html += det('Portas / entradas', ult ? ult.portas : '—');
+      html += det('Motivo do evento', ult ? ult.motivo : '—');
+      html += det('Última consulta', c.ultimaConsulta ? new Date(c.ultimaConsulta).toLocaleString('pt-BR') : '—');
+      html += det('Atualização real do link', c.ultimaAtualizacaoLink ? formatarData(c.ultimaAtualizacaoLink) : '—');
+      html += det('Histórico oficial SAT', c.historicoSAT
+        ? (c.historicoSAT.total + ' evento(s) · ' + c.historicoSAT.adicionados + ' novo(s) · ' + new Date(c.historicoSAT.hora).toLocaleTimeString('pt-BR'))
+        : 'Aguardando/IMEI indisponível');
+      if (c.erro) html += det('Erro', c.erro);
+      var s = c.sat || {};
+      var verPessoal = pessoaisVisiveis();
+      var camposPessoais = /responsável|e-mail|documento|locatário|condutor|cnh|telefone|celular/i;
+      function linha(k, v) {
+        if (!verPessoal && camposPessoais.test(k)) v = '—';
+        return '<div><b>' + esc(k) + '</b>' + esc(v || '—') + '</div>';
+      }
+      function linhaLink(k, url) { return url ? '<div><b>' + esc(k) + '</b><a href="' + esc(url) + '" target="_blank" rel="noopener">Abrir imagem</a></div>' : linha(k, ''); }
+      html += '<details class="sat-detalhes"' + (satAberto ? ' open' : '') + '><summary>Ver todos os dados do SAT</summary><div class="sat-grid">' +
+        linha('ID da ocorrência', s.ocorrenciaId) + linha('Situação / subsituação', (s.situacao || '—') + ' / ' + (s.subSituacao || '—')) +
+        linha('Status da ocorrência', s.statusOcorrencia) + linha('Status do acionamento', s.statusAcionamento) +
+        linha('Rastreado', s.rastreado) + linha('Posição válida', s.posicaoValida) +
+        linha('Acionamento', formatarData(s.acionamento)) + linha('Aceite', formatarData(s.aceite)) +
+        linha('Tratamento', formatarData(s.tratamento)) + linha('Prestador', s.prestador) +
+        linha('Código do veículo', s.codigoVeiculo) + linha('Chassi', s.chassi) +
+        linha('Ano fabricação/modelo', s.ano) + linha('Frota', s.frota) +
+        linha('Status do veículo', s.statusVeiculo) + linha('Unidade atual', s.unidade) +
+        linha('Família', s.familia) + linha('Segmento', s.segmento) +
+        linha('Categoria', s.categoria) + linha('Cor original', s.corOriginal) +
+        linha('Combustível', s.combustivel) + linha('Valor do veículo', s.valorVeiculo) +
+        linha('Odômetro do veículo', s.odometroVeiculo) + linha('Contrato', s.contrato) +
+        linha('Status do contrato', s.statusContrato) + linha('Loja de retirada', s.loja) +
+        linha('Retirada', formatarData(s.retirada)) + linha('Devolução', formatarData(s.devolucao)) +
+        linha('Valor do contrato', s.valorContrato) +
+        linha('Responsável pelo acionamento', s.responsavelAcionamento) +
+        linha('E-mail do responsável', s.emailResponsavel) +
+        linha('Responsável do prestador', s.responsavelPrestador) +
+        linha('Documento do responsável', s.documentoResponsavelPrestador) +
+        '</div></details>';
+      if (verPessoal) {
+        var p = s.pessoa || {};
+        var cond = (s.condutoresAdicionais || []).map(function (a) {
+          return [a.nome, a.documento, a.cnh].filter(Boolean).join(' · ');
+        }).join(' | ') || '—';
+        html += '<details class="pessoais-detalhes"' + (pessoalAberto ? ' open' : '') + '><summary>Dados pessoais do locatário</summary><div class="sat-grid">' +
+          linha('Nome', p.nome) + linha('Documento (CPF/CNPJ)', p.documento) +
+          linha('Nascimento', formatarData(p.nascimento)) + linha('Idade', p.idade) +
+          linha('Sexo', p.sexo === 'F' ? 'Feminino' : p.sexo === 'M' ? 'Masculino' : p.sexo) +
+          linha('Estado civil', p.estadoCivil) +
+          linha('Telefone', p.telefone) + linha('Celular', p.celular) +
+          linha('CNH', p.cnh) + linha('Categoria da CNH', p.categoriaCnh) +
+          linha('Validade da CNH', formatarData(p.validadeCnh)) +
+          linha('Endereço', p.endereco) + linha('Bairro', p.bairro) +
+          linha('Cidade / UF', p.cidade) + linha('CEP', p.cep) + linha('País', p.pais) +
+          linha('Locações anteriores', p.locacoesAnteriores) + linha('Média de locações', p.mediaLocacoes) +
+          linha('ID Vetor', p.vetorId) + linha('Condutores adicionais', cond) +
+          linhaLink('Foto do locatário', p.foto) + linhaLink('Foto da CNH', p.fotoCnh) +
+          '</div></details>';
+      } else {
+        html += '<div class="aviso-privacidade">' +
+          (modoPublico ? 'Link público: dados pessoais ocultados.' : 'Dados pessoais ocultos neste dispositivo.') +
+          ' Para mostrar, desmarque “Ocultar dados pessoais” nas configurações.</div>';
+      }
+      painel.innerHTML = html;
+      var ib = $('ignicaoBadge');
+      var ig = ult && ult.ignicao;
+      var erroSemPosicao = !ult && (c.status === 'erro' || c.status === 'cache');
+      ib.className = 'ignicao-badge' + (ig === 'on' ? ' on' : ig === 'off' ? ' off' : erroSemPosicao ? ' erro' : '');
+      ib.textContent = ig === 'on' ? 'Ignição: LIGADA'
+        : ig === 'off' ? 'Ignição: DESLIGADA'
+        : erroSemPosicao ? 'Sem posição: ' + String(c.erro || 'erro na consulta').slice(0, 90) + ' — toque em Atualizar agora'
+        : 'Ignição: aguardando posição';
+      var idade = $('idadePosicao');
+      if (ult && ult.eventDate && msSAT(ult.eventDate)) {
+        var min = Math.round((Date.now() - msSAT(ult.eventDate)) / 60000);
+        var tempo = min < 1 ? 'agora' : min < 60 ? ('há ' + min + ' min') : ('há ' + Math.floor(min / 60) + 'h ' + (min % 60) + 'min');
+        idade.textContent = 'Última posição do veículo: ' + formatarData(ult.eventDate) + ' (' + tempo + ')';
+        idade.className = 'idade-posicao' + (min > 10 ? ' antiga' : '');
+      } else {
+        idade.textContent = '';
+        idade.className = 'idade-posicao';
+      }
+      $('consultaBadge').textContent = c.ultimaConsulta
+        ? 'Última consulta: ' + new Date(c.ultimaConsulta).toLocaleTimeString('pt-BR')
+        : '';
+    }
+
+    function renderHistorico(c) {
+      var tbody = $('corpoHistorico');
+      tbody.innerHTML = '';
+      var ant = null;
+      c.historico.slice().reverse().forEach(function (p) {
+        var d = ant ? Math.round(distanciaMetros(ant, p)) + ' m' : '—';
+        var tr = document.createElement('tr');
+        tr.innerHTML = '<td data-label="Data">' + esc(formatarData(p.eventDate)) + '</td>' +
+          '<td data-label="Endereço">' + esc(p.endereco) + '</td>' +
+          '<td data-label="Coord">' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + '</td>' +
+          '<td data-label="Vel.">' + p.velocidade + '</td>' +
+          '<td data-label="Ignição">' + (p.ignicao === 'on' ? '<span class="tag-on">LIGADA</span>' : p.ignicao === 'off' ? '<span class="tag-off">DESLIGADA</span>' : '—') + '</td>' +
+          '<td data-label="Bateria">' + (p.bateria != null ? p.bateria : '—') + '</td>' +
+          '<td data-label="Distância">' + d + '</td>';
+        tbody.appendChild(tr);
+        ant = p;
+      });
+      if (!c.historico.length) tbody.innerHTML = '<tr><td class="vazio" colspan="7" style="color:var(--muted)">Aguardando a primeira posição...</td></tr>';
+    }
+
+    function renderCaso() {
+      var c = casoAtual();
+      document.body.classList.toggle('sem-caso', !c);
+      $('semCaso').hidden = !!c;
+      $('painelCaso').hidden = !c;
+      if (!c) { limparRota(); $('rotaBadge').hidden = true; renderLista(); renderStatus(); return; }
+      $('tituloCaso').textContent = (c.placa || 'Veículo') + (c.cor ? ' · ' + c.cor : '');
+      $('subtituloCaso').textContent = [c.operacao, c.modelo, c.tipoEvento, c.tipoOcorrencia].filter(Boolean).join(' · ');
+      renderDetalhes(c);
+      renderHistorico(c);
+      $('infoHistoricoSAT').textContent = c.historicoSAT
+        ? 'Histórico SAT: ' + c.historicoSAT.total + ' evento(s) · ' + c.historicoSAT.adicionados + ' novo(s) · ' + new Date(c.historicoSAT.hora).toLocaleTimeString('pt-BR')
+        : (c.imei ? 'Histórico SAT: toque em Buscar histórico SAT' : 'Histórico SAT: aguardando IMEI na primeira consulta');
+      renderStatus();
+      atualizarMapa(c);
+      atualizarRota(false);
+    }
+    function renderTudo() { renderLista(); renderCaso(); }
+
+    function exportarCsv() {
+      var c = casoAtual();
+      if (!c || !c.historico.length) return;
+      var pes = (c.sat && c.sat.pessoa) || {};
+      var verPessoal = pessoaisVisiveis();
+      var cabecalho = ['Data consulta', 'Data posição', 'Placa', 'Endereço', 'Latitude', 'Longitude', 'Velocidade(km/h)', 'Ignição', 'Bateria(V)', 'Sinal', 'Distância anterior(m)', 'Sequencial', 'Motivo', 'Evento', 'Rumo(°)', 'Recebido em', 'Bateria interna(V)', 'Vel. máx. via(km/h)', 'CEP', 'Bairro', 'IMEI'];
+      if (verPessoal) cabecalho = cabecalho.concat(['Locatário', 'Documento locatário', 'Nascimento', 'Telefone', 'Celular', 'CNH', 'Validade CNH', 'Endereço locatário', 'Cidade/UF locatário', 'CEP locatário']);
+      var linhas = [cabecalho];
+      var ant = null;
+      c.historico.forEach(function (p) {
+        var linha = [
+          new Date(p.ts).toLocaleString('pt-BR'), formatarData(p.eventDate), c.placa, p.endereco,
+          p.lat, p.lng, p.velocidade, p.ignicao === 'on' ? 'LIGADA' : p.ignicao === 'off' ? 'DESLIGADA' : '',
+          p.bateria == null ? '' : p.bateria, p.sinal == null ? '' : p.sinal,
+          ant ? Math.round(distanciaMetros(ant, p)) : '', p.seq == null ? '' : p.seq, p.motivo,
+          p.evento || '', p.rumo == null ? '' : p.rumo, p.recebidoEm || '',
+          p.bateriaInterna == null ? '' : p.bateriaInterna, p.velocidadeVia == null ? '' : p.velocidadeVia,
+          p.cep || '', p.bairro || '', p.imei || ''
+        ];
+        if (verPessoal) linha = linha.concat([
+          pes.nome || '', pes.documento || '', pes.nascimento || '', pes.telefone || '',
+          pes.celular || '', pes.cnh || '', pes.validadeCnh || '', pes.endereco || '',
+          pes.cidade || '', pes.cep || ''
+        ]);
+        linhas.push(linha);
+        ant = p;
+      });
+      var csv = '\uFEFF' + linhas.map(function (l) {
+        return l.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(';');
+      }).join('\r\n');
+      var url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      var a = document.createElement('a');
+      a.href = url; a.download = 'historico-' + (c.placa || 'veiculo').replace(/\W/g, '') + '.csv';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+
+    // Backup completo (JSON) e limpeza de pontos antigos, com data para vencer
+    // cópias antigas que outro dispositivo ainda pudesse reenviar.
+    function baixarBackup() {
+      var visivel = pessoaisVisiveis();
+      var dados = {
+        aplicativo: 'GeoBusca', versao: 1, exportadoEm: new Date().toISOString(),
+        casos: casos.map(function (c) {
+          var copia = JSON.parse(JSON.stringify(c));
+          delete copia.ocupado; delete copia.inicioConsulta; delete copia.proximaConsulta;
+          if (!visivel) { delete copia.sat; delete copia.code; delete copia.link; }
+          return copia;
+        })
+      };
+      var url = URL.createObjectURL(new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json;charset=utf-8' }));
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'geobusca-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      $('infoHistoricoSAT').textContent = 'Backup baixado com ' + dados.casos.length + ' veículo(s).';
+    }
+    function limparHistoricoAntigo() {
+      var c = casoAtual();
+      if (!c || !c.historico.length) { $('infoHistoricoSAT').textContent = 'Sem pontos para limpar.'; return; }
+      var dias = Number($('limparDias').value) || 30;
+      var limite = Date.now() - dias * 86400000;
+      function pontoMs(p) {
+        var ts = Number(p.ts);
+        if (!ts && p.eventDate) ts = msSAT(p.eventDate);
+        return ts;
+      }
+      var mantidos = c.historico.filter(function (p) { return pontoMs(p) >= limite; });
+      if (!mantidos.length) mantidos = [c.historico[c.historico.length - 1]];
+      var removidos = c.historico.length - mantidos.length;
+      if (removidos <= 0) { $('infoHistoricoSAT').textContent = 'Nenhum ponto mais antigo que ' + dias + ' dias.'; return; }
+      if (!window.confirm('Remover ' + removidos + ' ponto(s) com mais de ' + dias + ' dias? A limpeza vale para todos os dispositivos sincronizados.')) return;
+      c.historico = mantidos;
+      c.historicoLimpoEm = Date.now();
+      c.modificadoEm = Date.now();
+      c.revisao = (Number(c.revisao) || 0) + 1;
+      salvarCasos();
+      renderCaso();
+      $('infoHistoricoSAT').textContent = removidos + ' ponto(s) antigo(s) removido(s) em todos os dispositivos.';
+    }
+
+    // ------- alertas com o aplicativo fechado (Web Push) -------
+    function urlBase64ToUint8Array(base64) {
+      var pre = base64.replace(/-/g, '+').replace(/_/g, '/');
+      while (pre.length % 4) pre += '=';
+      var bin = atob(pre);
+      var out = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    function jsonPost(url, corpo) {
+      return fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
+        body: JSON.stringify(corpo)
+      }).then(function (r) { return r.json(); }).catch(function () { return null; });
+    }
+    // Envia ao servidor a inscrição e os veículos que ele deve vigiar mesmo sem navegador aberto.
+    function sincronizarPush(sub) {
+      if (!cfg.notificacoesPush) return Promise.resolve(null);
+      if (sub) pushSubscription = sub;
+      var veiculos = casos.map(function (c) {
+        return { hash: c.hash, code: c.code, placa: c.placa, imei: c.imei || '' };
+      });
+      return jsonPost('/api/push/registrar', {
+        cliente: clienteId,
+        veiculos: veiculos,
+        subscription: pushSubscription ? pushSubscription.toJSON() : null
+      });
+    }
+    function falhaPush(mensagem) {
+      cfg.notificacoesPush = false;
+      $('notificacoesPush').checked = false;
+      salvarCfg();
+      $('statusPush').textContent = mensagem;
+      $('btnTestarPush').disabled = true;
+    }
+    function ativarPush(ligar) {
+      var st = $('statusPush');
+      if (!ligar) {
+        if (regPush && regPush.pushManager) {
+          regPush.pushManager.getSubscription().then(function (s) { if (s) s.unsubscribe().catch(function () { }); }).catch(function () { });
+        }
+        jsonPost('/api/push/cancelar', { cliente: clienteId });
+        pushSubscription = null;
+        st.textContent = 'Alertas com o aplicativo fechado desligados.';
+        $('btnTestarPush').disabled = true;
+        return;
+      }
+      if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+        falhaPush('Este navegador não suporta alertas em segundo plano.');
+        return;
+      }
+      st.textContent = 'Solicitando permissão de notificação...';
+      Notification.requestPermission().then(function (permissao) {
+        if (permissao !== 'granted') { falhaPush('Permissão de notificação negada.'); return; }
+        return navigator.serviceWorker.ready.then(function (reg) {
+          regPush = reg;
+          return reg.pushManager.getSubscription().then(function (sub) {
+            if (sub) return sub;
+            return fetch('/api/push/chave', { cache: 'no-store', headers: { 'ngrok-skip-browser-warning': '1' } })
+              .then(function (r) { return r.json(); })
+              .then(function (d) {
+                if (!d.publicKey) throw new Error('Servidor sem chave de notificação.');
+                return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(d.publicKey) });
+              });
+          });
+        }).then(function (sub) { return sincronizarPush(sub); })
+          .then(function () {
+            st.textContent = 'Alertas ativos mesmo com o aplicativo fechado.';
+            $('btnTestarPush').disabled = false;
+          });
+      }).catch(function (e) { falhaPush('Não foi possível ativar: ' + (e && e.message ? e.message : 'erro')); });
+    }
+
+    // Saúde do sistema: estado do servidor, do túnel e das consultas à SAT.
+    function carregarSaude() {
+      var el = $('saudeConteudo'), aviso = $('avisoSaude');
+      function mostrarAviso(texto) {
+        if (!aviso) return;
+        aviso.hidden = !texto;
+        aviso.textContent = texto || '';
+      }
+      fetch('/api/saude', { cache: 'no-store', headers: { 'ngrok-skip-browser-warning': '1' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d) { el.textContent = 'Indisponível.'; mostrarAviso('Servidor indisponível.'); return; }
+          function linha(k, v, cls) {
+            return '<div class="saude-linha' + (cls ? ' ' + cls : '') + '"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>';
+          }
+          function hora(ms) { return ms ? new Date(Number(ms)).toLocaleTimeString('pt-BR') : '—'; }
+          var sat = d.sat || {}, sinc = d.sincronizacao || {};
+          var up = Math.max(0, Number(d.uptimeSegundos) || 0);
+          var html = '';
+          html += linha('Servidor', 'online · ' + Math.floor(up / 60) + ' min', 'ok');
+          html += linha('Túnel', d.tunel === 'online' ? 'online' :
+            (d.tunel === 'nao-configurado' ? 'não configurado' : 'indisponível'), d.tunel === 'online' ? 'ok' : 'atencao');
+          html += linha('Última consulta SAT', hora(sat.ultimaConsulta));
+          html += linha('Latência da SAT', (sat.latenciaMs || 0) + ' ms');
+          html += linha('Consultas / falhas', (sat.consultas || 0) + ' / ' + (sat.erros || 0), sat.erros ? 'atencao' : '');
+          html += linha('Retentativas de rede', sat.retries || 0, sat.retries ? 'atencao' : '');
+          html += linha('Última sincronização', hora(sinc.ultima));
+          html += linha('Requisições ativas', (d.requisicoesAtivas || 0) + ' · fila ' + (d.filaRequisicoes || 0));
+          html += linha('Cache de posição', (d.cachePosicaoSeg || 60) + ' s · ' + (d.cacheArquivos || 0) + ' em disco');
+          if (sat.ultimoErro) html += linha('Último erro da SAT', String(sat.ultimoErro).slice(0, 90), 'atencao');
+          el.innerHTML = html;
+          var problemas = [];
+          if (d.tunel !== 'online') problemas.push(d.tunel === 'nao-configurado' ? 'Túnel não configurado' : 'Túnel fora do ar');
+          var emCache = casos.some(function (c) { return c.status === 'cache' || c.fontePosicao === 'cache'; });
+          if (emCache) problemas.push('SAT indisponível — usando posição em cache');
+          else if (sat.ultimoErro && Date.now() - Number(sat.ultimaConsulta) > 600000) problemas.push('SAT sem resposta recente');
+          mostrarAviso(problemas.join(' · '));
+        })
+        .catch(function () {
+          el.textContent = 'Não foi possível consultar o servidor.';
+          mostrarAviso('Não foi possível consultar o servidor.');
+        });
+    }
+
+    function aplicarConfig() {
+      cfg.intervalo = Math.max(120000, Number($('intervalo').value) || 120000);
+      $('intervalo').value = String(cfg.intervalo);
+      cfg.alertas = $('alertas').checked;
+      var rotaAntes = cfg.mostrarRota;
+      cfg.mostrarRota = $('mostrarRota').checked;
+      cfg.enviarLocalizacao = $('enviarLocalizacao').checked;
+      var estiloAntes = cfg.estiloMapa;
+      cfg.estiloMapa = $('estiloMapa').value || 'escuro';
+      var agrupAntes = cfg.agruparAntigos;
+      var pessoalAntes = cfg.ocultarPessoais, pushAntes = cfg.notificacoesPush;
+      var sincAntes = cfg.sincronizar;
+      cfg.sincronizar = modoPublico ? false : $('sincronizar').checked;
+      cfg.agruparAntigos = $('agruparAntigos').checked;
+      cfg.ocultarPessoais = $('ocultarPessoais').checked;
+      cfg.notificacoesPush = $('notificacoesPush').checked;
+      if (estiloAntes !== cfg.estiloMapa) aplicarEstiloMapa();
+      salvarCfg();
+      if (agrupAntes !== cfg.agruparAntigos) {
+        var cAtual = casoAtual();
+        if (cAtual && mapa) atualizarMapa(cAtual);
+      }
+      if (pessoalAntes !== cfg.ocultarPessoais) renderCaso();
+      if (pushAntes !== cfg.notificacoesPush) ativarPush(cfg.notificacoesPush);
+      if (sincAntes !== cfg.sincronizar && cfg.sincronizar) { carregarCasosServidor(false); enviarCasosServidor(); }
+      casos.forEach(function (c) { c.proximaConsulta = Date.now() + cfg.intervalo; });
+      if (cfg.enviarLocalizacao) iniciarLocalizacaoAutomatica(true);
+      else pararLocalizacaoAutomatica();
+      if (cfg.mostrarRota) {
+        if (!rotaAntes && mapa) mapa._rotaAjustada = false;
+        atualizarRota(true);
+      } else {
+        limparRota();
+        $('rotaBadge').hidden = true;
+      }
+      atualizarBotaoSeguir();
+    }
+
+    function tick() {
+      var agora = Date.now();
+      casos.forEach(function (c) {
+        // Se uma consulta ficou presa (rede caiu no meio), libera e tenta de novo.
+        if (c.ocupado && c.inicioConsulta && agora - c.inicioConsulta > 45000) {
+          c.ocupado = false;
+          c.inicioConsulta = 0;
+          c.proximaConsulta = 0;
+          c.status = 'erro';
+          c.erro = 'Consulta travada — reiniciada automaticamente.';
+        }
+        if (!c.ocupado && agora >= (c.proximaConsulta || 0)) consultar(c);
+      });
+      renderStatus();
+      if (cfg.mostrarRota && posicaoCelular && agora - rotaCache.hora > 90000) atualizarRota(false);
+    }
+
+    // ------- eventos -------
+    $('btnExemplo').onclick = function () { $('entrada').value = EXEMPLO; $('erroImportar').textContent = ''; };
+    $('btnColar').onclick = function () {
+      var el = $('erroImportar');
+      el.textContent = '';
+      if (!navigator.clipboard || !navigator.clipboard.readText) {
+        el.textContent = 'Toque e segure no campo de texto e escolha Colar.';
+        $('entrada').focus();
+        return;
+      }
+      navigator.clipboard.readText().then(function (txt) {
+        if (!txt || !txt.trim()) { el.textContent = 'A área de transferência está vazia.'; return; }
+        $('entrada').value = txt;
+        $('btnImportar').click();
+      }).catch(function () {
+        el.textContent = 'Não consegui ler a área de transferência. Toque e segure no campo e escolha Colar.';
+        $('entrada').focus();
+      });
+    };
+    $('btnNovoCarro').onclick = function () {
+      relinkCasoId = null;
+      $('entrada').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(function () { $('entrada').focus(); }, 300);
+    };
+    // Link da SAT expirou: prepara a caixa de importação só com os campos que mudam,
+    // mantendo placa/operação para o histórico ser migrado ao importar.
+    $('btnColarNovoLink').onclick = function () {
+      var c = casoAtual();
+      if (!c) return;
+      relinkCasoId = c.id;
+      var linhas = [];
+      if (c.operacao) linhas.push('Operação: ' + c.operacao);
+      if (c.placa) linhas.push('Placa: ' + c.placa);
+      if (c.modelo) linhas.push('Marca/Modelo: ' + c.modelo);
+      if (c.cor) linhas.push('Cor: ' + c.cor);
+      if (c.tipoEvento) linhas.push('Tipo Evento: ' + c.tipoEvento);
+      if (c.tipoOcorrencia) linhas.push('Tipo Ocorrência: ' + c.tipoOcorrencia);
+      linhas.push('');
+      linhas.push('Link: ');
+      linhas.push('Código de Acesso: ');
+      $('entrada').value = linhas.join('\n');
+      $('erroImportar').textContent = 'Cole o novo link e o código depois de “Link:” e “Código de Acesso:” e toque em Importar e monitorar.';
+      $('entrada').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(function () {
+        var el = $('entrada');
+        el.focus();
+        el.selectionStart = el.selectionEnd = el.value.length;
+      }, 300);
+    };
+    $('btnImportar').onclick = function () {
+      try {
+        var d = parseMensagem($('entrada').value);
+        var antigo = relinkCasoId ? casos.filter(function (x) { return x.id === relinkCasoId; })[0] : null;
+        // Se o link antigo expirou e o usuário colou o novo normalmente, junta sozinho.
+        if (!antigo && d.placa) {
+          var mesmo = casos.filter(function (x) {
+            return x.id !== d.hash && norm(x.placa) === norm(d.placa);
+          })[0];
+          if (mesmo && (mesmo.linkInativo ||
+            confirm('Já existe um monitoramento para a placa ' + d.placa + '. Juntar o histórico existente no link novo?'))) {
+            antigo = mesmo;
+          }
+        }
+        if (antigo && d.placa && antigo.placa && norm(d.placa) !== norm(antigo.placa) &&
+          !confirm('O link colado é da placa ' + d.placa + ', mas você está trocando o link do ' + antigo.placa +
+            '. Mesclar o histórico do ' + antigo.placa + ' nesse veículo?')) {
+          return;
+        }
+        if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+        var c = novoCaso(d);
+        if (antigo && antigo.id !== c.id) migrarCaso(antigo, c);
+        relinkCasoId = null;
+        atualId = c.id;
+        salvarCasos();
+        sincronizarPush(pushSubscription);
+        $('erroImportar').textContent = '';
+        $('entrada').value = '';
+        renderTudo();
+        consultar(c);
+        if (window.innerWidth <= 700 && $('painelCaso')) {
+          setTimeout(function () { $('painelCaso').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 250);
+        }
+      } catch (e) { $('erroImportar').textContent = e.message; }
+    };
+    $('btnAtualizar').onclick = function () { var c = casoAtual(); if (c) consultar(c); };
+    $('btnForcarSAT').onclick = function () {
+      var c = casoAtual();
+      if (!c) return;
+      consultar(c, true);
+      if (c.imei) carregarHistoricoSAT(c, true);
+    };
+    // Tocar no indicador força uma conferência imediata com o link original.
+    $('verificacaoBadge').onclick = function () {
+      var c = casoAtual();
+      if (!c || c.ocupado) return;
+      c.proximaConsulta = 0;
+      consultar(c);
+    };
+    $('btnRemover').onclick = function () {
+      var c = casoAtual();
+      if (!c || !confirm('Remover o monitoramento da placa ' + (c.placa || '—') + '?')) return;
+      casos = casos.filter(function (x) { return x.id !== c.id; });
+      marcarRemocaoLocal(c.id);
+      atualId = casos.length ? casos[0].id : null;
+      salvarCasos(); renderTudo();
+      sincronizarPush(pushSubscription);
+    };
+    $('btnGoogle').onclick = function () {
+      var c = casoAtual(); if (!c || !c.historico.length) return;
+      var p = c.historico[c.historico.length - 1];
+      window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.lat + ',' + p.lng), '_blank', 'noopener');
+    };
+    $('btnRotaGoogle').onclick = function () {
+      var c = casoAtual();
+      if (!c || !c.historico.length || !posicaoCelular) {
+        $('rotaBadge').hidden = false;
+        $('rotaBadge').textContent = 'Para abrir a rota, permita o GPS e aguarde a posição do veículo.';
+        return;
+      }
+      var p = c.historico[c.historico.length - 1];
+      var url = 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(posicaoCelular.lat + ',' + posicaoCelular.lng) +
+        '&destination=' + encodeURIComponent(p.lat + ',' + p.lng) + '&travelmode=driving';
+      window.open(url, '_blank', 'noopener');
+    };
+    // Toque na faixa da rota: volta a acompanhar o veículo de perto.
+    $('rotaBadge').onclick = function () {
+      if (!mapa || !rotaLinha) return;
+      mapa._seguirVeiculo = true;
+      atualizarBotaoSeguir();
+      centrarNoVeiculo(17);
+    };
+    $('btnSeguir').onclick = function () {
+      if (!mapa) return;
+      mapa._seguirVeiculo = mapa._seguirVeiculo === false;
+      atualizarBotaoSeguir();
+      if (mapa._seguirVeiculo && rotaLinha) centrarNoVeiculo(16);
+    };
+    $('btnNavegar').onclick = function () { if (navegando) pararNavegacao(); else iniciarNavegacao(); };
+    $('navFechar').onclick = pararNavegacao;
+    $('navVoz').onclick = function () {
+      navVoz = !navVoz;
+      $('navVoz').textContent = navVoz ? 'Voz ligada' : 'Voz desligada';
+      if (!navVoz && window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) { } }
+    };
+    $('navCentralizar').onclick = function () {
+      if (!mapa || !posicaoCelular) return;
+      mapa.setView([posicaoCelular.lat, posicaoCelular.lng], Math.min(Math.max(mapa.getZoom(), 17), 18), { animate: false });
+    };
+    $('btnLinkOriginal').onclick = function () {
+      var c = casoAtual(); if (c && c.link) window.open(c.link, '_blank', 'noopener');
+    };
+    $('btnCsv').onclick = exportarCsv;
+    $('btnCopiarLink').onclick = function () {
+      var b = $('btnCopiarLink');
+      function pronto(ok) {
+        b.textContent = ok ? 'Copiado!' : 'Selecione o link acima';
+        setTimeout(function () { b.textContent = 'Copiar'; }, 2200);
+      }
+      if (ultimoLinkPublico && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(linkComToken(ultimoLinkPublico)).then(function () { pronto(true); }, function () { pronto(false); });
+      } else pronto(false);
+    };
+    $('btnCopiarLinkPublico').onclick = function () {
+      var b = $('btnCopiarLinkPublico');
+      function pronto(ok) {
+        b.textContent = ok ? 'Copiado!' : 'Copiar público';
+        setTimeout(function () { b.textContent = 'Copiar público'; }, 2200);
+      }
+      if (!ultimoLinkPublico) { pronto(false); return; }
+      var base = linkComToken(ultimoLinkPublico);
+      var separador = base.indexOf('?') >= 0 ? '&' : '?';
+      var url = base + separador + 'publico=1';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () { pronto(true); }, function () { pronto(false); });
+      } else pronto(false);
+    };
+    $('btnAbrirLink').onclick = function () {
+      var url = linkComToken(ultimoLinkPublico);
+      if (url) window.open(url, '_blank', 'noopener');
+    };
+    $('btnLinkChip').onclick = function () {
+      var p = $('linkPopover');
+      p.hidden = !p.hidden;
+    };
+    $('btnFecharLink').onclick = function () { $('linkPopover').hidden = true; };
+    $('btnMinhaPosicao').onclick = function () { enviarMinhaLocalizacao(false); };
+    ['intervalo', 'alertas', 'mostrarRota', 'estiloMapa', 'enviarLocalizacao',
+      'sincronizar', 'agruparAntigos', 'ocultarPessoais', 'notificacoesPush'].forEach(function (id) {
+      $(id).addEventListener('change', aplicarConfig);
+    });
+    $('btnHistoricoSAT').onclick = function () { carregarHistoricoSAT(casoAtual(), true); };
+    $('btnBackup').onclick = baixarBackup;
+    $('btnLimparAntigos').onclick = limparHistoricoAntigo;
+    $('btnTestarPush').onclick = function () {
+      if (!pushSubscription) {
+        $('statusPush').textContent = 'Ative primeiro os alertas com o aplicativo fechado.';
+        return;
+      }
+      $('statusPush').textContent = 'Enviando notificação de teste...';
+      jsonPost('/api/push/testar', { cliente: clienteId, endpoint: pushSubscription.endpoint })
+        .then(function (d) {
+          $('statusPush').textContent = d && d.ok
+            ? ('Teste enviado (' + d.enviados + ' de ' + d.inscricoes + ' inscrição(ões)). Confira a notificação no celular.')
+            : ((d && d.erro) || 'Falha ao enviar o teste.');
+        });
+    };
+    $('btnSaudeAtualizar').onclick = carregarSaude;
+    $('saude').addEventListener('toggle', function () { if (this.open) carregarSaude(); });
+
+    // ------- init -------
+    $('intervalo').value = String(cfg.intervalo);
+    $('alertas').checked = !!cfg.alertas;
+    $('mostrarRota').checked = cfg.mostrarRota !== false;
+    $('enviarLocalizacao').checked = !!cfg.enviarLocalizacao;
+    $('sincronizar').checked = cfg.sincronizar !== false && !modoPublico;
+    $('sincronizar').disabled = modoPublico;
+    $('agruparAntigos').checked = cfg.agruparAntigos !== false;
+    $('ocultarPessoais').checked = cfg.ocultarPessoais !== false;
+    $('notificacoesPush').checked = !!cfg.notificacoesPush;
+    $('estiloMapa').value = cfg.estiloMapa || 'escuro';
+    initMapa();
+    renderTudo();
+    casos.forEach(function (c) { if (!c.proximaConsulta) c.proximaConsulta = Date.now() + cfg.intervalo; });
+    setInterval(tick, 1000);
+    tick();
+    carregarLinkPublico();
+    carregarLocalizacaoCelular();
+    setInterval(carregarLinkPublico, 30000);
+    setInterval(carregarLocalizacaoCelular, 30000);
+    carregarCasosServidor(false);
+    setInterval(function () { carregarCasosServidor(true); }, 15000);
+    setTimeout(carregarSaude, 3000);
+    setInterval(carregarSaude, 60000);
+
+    // Celular: quando a tela volta, o navegador pode ter pausado os timers.
+    // Forca uma consulta nova se passou tempo desde a ultima.
+    function reativar() {
+      var agora = Date.now();
+      casos.forEach(function (c) {
+        if (!c.ocupado && agora - (c.ultimaConsulta || 0) > 15000) c.proximaConsulta = 0;
+      });
+      tick();
+      carregarLinkPublico();
+      carregarLocalizacaoCelular();
+      carregarCasosServidor(true);
+      if (timerLocalizacao) enviarMinhaLocalizacao(true);
+    }
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) reativar(); });
+    window.addEventListener('pageshow', reativar);
+    window.addEventListener('focus', reativar);
+
+    // Mapa: recalcula o tamanho quando o celular gira ou a barra do navegador some.
+    var timerAjustarMapa = null;
+    function ajustarMapa() {
+      if (!mapa) return;
+      clearTimeout(timerAjustarMapa);
+      timerAjustarMapa = setTimeout(function () { mapa.invalidateSize(); }, 150);
+    }
+    window.addEventListener('resize', ajustarMapa);
+    window.addEventListener('orientationchange', ajustarMapa);
+
+    if (cfg.enviarLocalizacao) setTimeout(function () { iniciarLocalizacaoAutomatica(true); }, 1500);
+
+    // PWA: instalação no celular (Android/Chrome mostra o botão; iOS usa "Adicionar à tela inicial").
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').then(function (reg) {
+          regPush = reg;
+          if (cfg.notificacoesPush && reg.pushManager) {
+            reg.pushManager.getSubscription().then(function (sub) {
+              if (sub) {
+                pushSubscription = sub;
+                $('btnTestarPush').disabled = false;
+                sincronizarPush(sub);
+              } else falhaPush('A inscrição de notificação foi perdida. Ative novamente.');
+            }).catch(function () { });
+          }
+        }).catch(function () { });
+      });
+    }
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      installPrompt = e;
+      $('btnInstalar').hidden = false;
+    });
+    $('btnInstalar').onclick = function () {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      installPrompt.userChoice.then(function () {
+        installPrompt = null;
+        $('btnInstalar').hidden = true;
+      });
+    };
+    window.addEventListener('appinstalled', function () { $('btnInstalar').hidden = true; });
+  })();
+  </script>
+</body>
+</html>
