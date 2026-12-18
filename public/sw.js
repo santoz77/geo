@@ -1,6 +1,6 @@
 /* Service worker do painel GeoBusca: guarda só o "casco" do aplicativo.
    Nunca guarda respostas de /api, mapas externos nem rotas (dados mudam toda hora). */
-var CACHE = 'geobusca-shell-online-v2';
+var CACHE = 'geobusca-shell-online-v4';
 var SHELL = [
   '/',
   '/index.html',
@@ -13,10 +13,33 @@ var SHELL = [
   '/icon-180.png'
 ];
 
+// O token é passado na URL do registro: /sw.js?token=... . Assim o install
+// consegue buscar o casco sem levar 403 e o PWA continua funcionando.
+var TOKEN = '';
+try { TOKEN = new URL(self.location.href).searchParams.get('token') || ''; } catch (e) { }
+
+function comToken(caminho) {
+  if (!TOKEN) return caminho;
+  return caminho + (caminho.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
+}
+
+function semQuery(caminho) {
+  var u = new URL(caminho, self.location.origin);
+  u.search = '';
+  u.hash = '';
+  return u.toString();
+}
+
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      return cache.addAll(SHELL);
+      return Promise.all(SHELL.map(function (caminho) {
+        return fetch(comToken(caminho), { cache: 'no-store' }).then(function (resp) {
+          if (!resp || !resp.ok) throw new Error('Falha ao cachear ' + caminho);
+          // Guarda sem o token na chave: os pedidos normais do app não têm query.
+          return cache.put(semQuery(caminho), resp.clone());
+        });
+      }));
     }).then(function () { return self.skipWaiting(); })
   );
 });
@@ -34,8 +57,8 @@ self.addEventListener('activate', function (event) {
 self.addEventListener('push', function (event) {
   event.waitUntil(
     self.registration.pushManager.getSubscription().then(function (sub) {
-      var url = '/api/push/mensagem';
-      if (sub && sub.endpoint) url += '?endpoint=' + encodeURIComponent(sub.endpoint);
+      var url = comToken('/api/push/mensagem');
+      if (sub && sub.endpoint) url += (url.indexOf('?') >= 0 ? '&' : '?') + 'endpoint=' + encodeURIComponent(sub.endpoint);
       return fetch(url, { cache: 'no-store' });
     })
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -58,6 +81,7 @@ self.addEventListener('push', function (event) {
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
   var url = (event.notification.data && event.notification.data.url) || '/';
+  if (url.charAt(0) === '/') url = comToken(url);
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (lista) {
       for (var i = 0; i < lista.length; i++) {
@@ -82,17 +106,20 @@ self.addEventListener('fetch', function (event) {
 
   // Navegação: sempre tenta a rede; só usa a cópia salva se estiver sem internet.
   if (req.mode === 'navigate') {
-    event.respondWith(fetch(req).catch(function () { return caches.match('/index.html'); }));
+    event.respondWith(fetch(req).catch(function () {
+      return caches.match(semQuery('/index.html'));
+    }));
     return;
   }
 
   // Arquivos do aplicativo: cache primeiro, com atualização silenciosa em segundo plano.
+  var chave = semQuery(req.url);
   event.respondWith(
-    caches.match(req).then(function (cached) {
+    caches.match(chave).then(function (cached) {
       var atualizando = fetch(req).then(function (resp) {
         if (resp && resp.ok && resp.type === 'basic') {
           var copia = resp.clone();
-          caches.open(CACHE).then(function (cache) { cache.put(req, copia); });
+          caches.open(CACHE).then(function (cache) { cache.put(chave, copia); });
         }
         return resp;
       }).catch(function () { return cached; });

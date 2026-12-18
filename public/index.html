@@ -2245,7 +2245,16 @@
     // PWA: instalação no celular (Android/Chrome mostra o botão; iOS usa "Adicionar à tela inicial").
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('/sw.js').then(function (reg) {
+        // Registra o SW com o token da URL para que ele consiga buscar o casco
+        // sem levar 403 enquanto a autenticação por link estiver ativa.
+        var swUrl = '/sw.js';
+        var mSwToken = location.search.match(/[?&]token=([^&]+)/);
+        if (mSwToken) {
+          var swToken = mSwToken[1];
+          try { swToken = decodeURIComponent(swToken); } catch (e) { }
+          swUrl += '?token=' + encodeURIComponent(swToken);
+        }
+        navigator.serviceWorker.register(swUrl).then(function (reg) {
           regPush = reg;
           if (cfg.notificacoesPush && reg.pushManager) {
             reg.pushManager.getSubscription().then(function (sub) {
