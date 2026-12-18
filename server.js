@@ -146,8 +146,8 @@ app.all('/api/posicao', async (req, res) => {
 });
 
 app.all('/api/historico', async (req, res) => {
-  const imei = String(req.query.imei || '');
-  if (!/^[0-9]{10,15}$/.test(imei)) return erro(res, 400, 'IMEI inválido.');
+  const imei = String(req.query.imei || '').trim();
+  if (!/^[0-9]{5,20}$/.test(imei)) return erro(res, 400, 'IMEI inválido.');
   try {
     const r = await sat.historico(imei, req.query.forcar === '1');
     if (r.emCache) return cacheTexto(res, r.texto, r.idadeSeg);
