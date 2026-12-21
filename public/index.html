@@ -88,6 +88,7 @@
           <div>
             <label for="intervalo">Atualizar a cada</label>
             <select id="intervalo">
+              <option value="20000">20 segundos</option>
               <option value="60000" selected>1 minuto</option>
               <option value="120000">2 minutos</option>
               <option value="300000">5 minutos</option>
@@ -142,13 +143,14 @@
       <section class="movimento" id="painelMovimento" hidden aria-label="Acompanhamento em movimento">
         <div class="movimento-topo">
           <div>
-            <div class="eyebrow">Modo moto</div>
+            <div class="eyebrow">Modo moto · atualização a cada 20 s</div>
             <h2>Acompanhamento em movimento</h2>
+            <span class="mov-wake" id="wakeBadge" hidden></span>
           </div>
           <button id="btnSairMovimento" type="button" class="movimento-sair">Voltar ao completo</button>
         </div>
         <div class="movimento-cards" id="movimentoCards"></div>
-        <p class="movimento-dica">Toque no veículo para abrir no mapa. A rota do celular até o veículo continua em verde.</p>
+        <p class="movimento-dica">Toque no cartão para selecionar o veículo. A tela fica ligada e a rota verde até o veículo continua ativa.</p>
       </section>
 
       <div id="painelCaso" hidden>
@@ -291,7 +293,12 @@
       intervalo: 60000, alertas: true, mostrarRota: true, enviarLocalizacao: false, estiloMapa: 'claro',
       sincronizar: true, agruparAntigos: true, ocultarPessoais: false, notificacoesPush: false
     }, cfgSalvo);
-    cfg.intervalo = Math.max(60000, Number(cfg.intervalo) || 60000);
+    cfg.intervalo = Math.max(20000, Number(cfg.intervalo) || 20000);
+    // No modo moto a conferência é de 20 s mesmo que a configuração esteja em 1 min.
+    function intervaloConsulta() {
+      if (modoMovimento) return 20000;
+      return Math.max(20000, Number(cfg.intervalo) || 20000);
+    }
     if (migrarTema || migrarIntervalo) salvarCfg();
     // Link compartilhado: ?publico=1 força a ocultação dos dados pessoais neste dispositivo.
     var modoPublico = /[?&]publico=1(?:&|$)/.test(location.search);
@@ -328,6 +335,7 @@
     var historicosEmAndamento = {};
     var timerLocalizacao = null;
     var posicaoCelular = null;
+    var rumoCelular = null, wakeLock = null, ultimaCargaCelular = 0;
     var rotaCache = { chave: '', hora: 0, dados: null };
     var rotaEmAndamento = false;
     var navegando = false, navWatchId = null, navVoz = true, navUltimaEtapa = -1, navUltimoAviso = {};
@@ -1047,7 +1055,7 @@
         if (timer) clearTimeout(timer);
         c.inicioConsulta = 0;
         // Link expirado não melhora a cada 2 min: reconsulta espaçada até o usuário colar o novo.
-        var intervalo = c.linkInativo ? Math.max(cfg.intervalo, 15 * 60000) : cfg.intervalo;
+        var intervalo = c.linkInativo ? Math.max(intervaloConsulta(), 15 * 60000) : intervaloConsulta();
         c.proximaConsulta = Date.now() + intervalo;
         c.ocupado = false;
         renderLista(); renderStatus();
@@ -1059,7 +1067,9 @@
           opcoes.signal = ctrl.signal;
           timer = setTimeout(function () { ctrl.abort(); }, 30000);
         }
-        var urlConsulta = '/api/posicao?hash=' + encodeURIComponent(c.hash) + '&code=' + encodeURIComponent(c.code) + (forcar ? '&forcar=1' : '');
+        // Intervalo de 20 s precisa ignorar o cache de 60 s do proxy da SAT.
+        var forcarReal = !!forcar || intervaloConsulta() < 60000;
+        var urlConsulta = '/api/posicao?hash=' + encodeURIComponent(c.hash) + '&code=' + encodeURIComponent(c.code) + (forcarReal ? '&forcar=1' : '');
         fetch(urlConsulta, opcoes)
           .then(function (r) {
             return r.text().then(function (txt) {
@@ -1073,7 +1083,7 @@
             var pos = extrairPosicao(data);
             if (!pos) throw new Error('A API não retornou uma posição válida.');
             var emCache = !!(data && data._cache);
-            aplicarPosicao(c, pos, data, emCache ? 'cache' : 'link', forcar);
+            aplicarPosicao(c, pos, data, emCache ? 'cache' : 'link', forcarReal);
             if (emCache) {
               var idade = Math.round(Number(data._cacheIdadeSeg) || 0);
               marcarCache(c, 'SAT indisponível; última posição em cache do servidor' +
@@ -1298,7 +1308,7 @@
     }
     function iniciarLocalizacaoAutomatica(imediato) {
       if (timerLocalizacao) return;
-      timerLocalizacao = setInterval(function () { enviarMinhaLocalizacao(true); }, 60000);
+      timerLocalizacao = setInterval(function () { enviarMinhaLocalizacao(true); }, intervaloConsulta());
       if (imediato) enviarMinhaLocalizacao(true);
     }
     function pararLocalizacaoAutomatica() {
@@ -1309,6 +1319,7 @@
       if (!navigator.geolocation) { el.className = 'erro'; el.textContent = 'Este navegador não tem GPS.'; return; }
       el.className = ''; el.textContent = 'Lendo a localização...';
       navigator.geolocation.getCurrentPosition(function (p) {
+        if (p.coords.heading != null && isFinite(Number(p.coords.heading))) rumoCelular = Number(p.coords.heading);
         var dados = { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy, hora: new Date(p.timestamp).toISOString() };
         fetch('/api/celular', {
           method: 'POST',
@@ -1576,6 +1587,39 @@
       return '<div class="mov-linha"><b>' + esc(k) + '</b><span' +
         (dyn ? ' data-dyn="' + dyn + '"' : '') + '>' + esc(v || '—') + '</span></div>';
     }
+    function rumoTexto(graus) {
+      var nomes = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
+      return nomes[Math.round((((graus % 360) + 360) % 360) / 45) % 8];
+    }
+    function distanciaRumo(c) {
+      var ult = c && c.historico[c.historico.length - 1];
+      if (!ult || !posicaoCelular) return 'GPS do celular indisponível';
+      var metros = distanciaMetros(posicaoCelular, ult);
+      var dist = metros < 1000
+        ? (Math.max(10, Math.round(metros / 10) * 10) + ' m')
+        : ((metros / 1000).toFixed(1).replace('.', ',') + ' km');
+      var graus = rumoEntre([posicaoCelular.lat, posicaoCelular.lng], [ult.lat, ult.lng]);
+      if (rumoCelular != null && isFinite(Number(rumoCelular))) {
+        var dif = ((graus - Number(rumoCelular) + 540) % 360) - 180;
+        var rel = Math.abs(dif) < 45 ? 'à frente' : Math.abs(dif) > 135 ? 'atrás'
+          : (dif > 0 ? 'à direita' : 'à esquerda');
+        return dist + ' · ' + rel;
+      }
+      return dist + ' · ' + rumoTexto(graus);
+    }
+    function movPrioridade(c) {
+      var u = c && c.historico[c.historico.length - 1];
+      if (!u) return 2;
+      if ((Number(u.velocidade) || 0) > 0 || u.ignicao === 'on') return 0;
+      if (u.ignicao === 'off') return 1;
+      return 2;
+    }
+    function movSelo(c) {
+      var p = movPrioridade(c);
+      if (p === 0) return { texto: 'EM MOVIMENTO', classe: ' ok' };
+      if (p === 1) return { texto: 'PARADO', classe: ' atencao' };
+      return { texto: 'SEM DADOS', classe: '' };
+    }
     function movEstado(c) {
       if (c.ocupado) return { texto: 'Consultando...', classe: 'atencao' };
       if (c.status === 'erro') return { texto: 'Erro', classe: 'erro' };
@@ -1595,8 +1639,11 @@
         var min = Math.max(0, Math.round((Date.now() - msSAT(ult.eventDate)) / 60000));
         idade = min < 1 ? 'agora' : min < 60 ? ('há ' + min + ' min') : ('há ' + Math.floor(min / 60) + 'h' + (min % 60) + 'min');
       }
+      var selo = movSelo(c);
       return {
         ativo: c.id === atualId,
+        distancia: distanciaRumo(c),
+        seloTexto: selo.texto, seloClasse: selo.classe,
         posicao: ult ? movHora(ult.eventDate) + ' · ' + idade : 'Aguardando',
         velocidade: ult && ult.velocidade != null ? (ult.velocidade + ' km/h') : '—',
         endereco: ult && ult.endereco ? ult.endereco : '',
@@ -1613,12 +1660,24 @@
       var el = $('movimentoCards');
       var verPessoal = pessoaisVisiveis();
       var html = '';
-      casos.forEach(function (c) {
+      // Em movimento primeiro; entre iguais, o mais perto do celular vem primeiro.
+      var lista = casos.slice().sort(function (a, b) {
+        var pa = movPrioridade(a), pb = movPrioridade(b);
+        if (pa !== pb) return pa - pb;
+        var ua = a.historico[a.historico.length - 1], ub = b.historico[b.historico.length - 1];
+        var da = (posicaoCelular && ua) ? distanciaMetros(posicaoCelular, ua) : Infinity;
+        var db = (posicaoCelular && ub) ? distanciaMetros(posicaoCelular, ub) : Infinity;
+        return da - db;
+      });
+      lista.forEach(function (c) {
         var s = c.sat || {};
         var pessoa = s.pessoa || {};
         var d = dadosMovimento(c);
         html += '<article class="mov-cartao' + (d.ativo ? ' ativo' : '') + '" data-id="' + esc(c.id) + '">' +
           '<div class="mov-placa">' + esc(c.placa || 'Sem placa') + '</div>' +
+          '<div class="mov-cabecalho"><span class="mov-selo' + d.seloClasse + '" data-dyn="selo">' + esc(d.seloTexto) + '</span>' +
+          (d.ativo ? '<span class="mov-selecionado">Selecionado</span>' : '') + '</div>' +
+          '<div class="mov-distancia" data-dyn="distancia">' + esc(d.distancia) + '</div>' +
           movLinha('Nome', verPessoal ? pessoa.nome : 'oculto') +
           movLinha('Contrato', s.contrato) +
           movLinha('Retirada', movDataCurta(s.retirada)) +
@@ -1654,16 +1713,29 @@
           var el = card.querySelector('[data-dyn="' + campo + '"]');
           if (el && el.textContent !== valor) el.textContent = valor;
         }
+        texto('distancia', d.distancia);
+        texto('selo', d.seloTexto);
         texto('posicao', d.posicao);
         texto('velocidade', d.velocidade);
         texto('endereco', d.endereco);
         texto('estado', d.estadoTexto);
         texto('ignicao', d.ignicaoTexto);
         texto('seg', d.segTexto);
+        var sel = card.querySelector('.mov-selecionado');
+        if (d.ativo && !sel) {
+          var cab = card.querySelector('.mov-cabecalho');
+          if (cab) {
+            var s = document.createElement('span');
+            s.className = 'mov-selecionado'; s.textContent = 'Selecionado';
+            cab.appendChild(s);
+          }
+        } else if (!d.ativo && sel && sel.parentNode) sel.parentNode.removeChild(sel);
         var tagEstado = card.querySelector('[data-dyn="estado"]');
         if (tagEstado) tagEstado.className = 'mov-tag ' + d.estadoClasse;
         var tagIgnicao = card.querySelector('[data-dyn="ignicao"]');
         if (tagIgnicao) tagIgnicao.className = 'mov-tag' + d.ignicaoClasse;
+        var tagSelo = card.querySelector('[data-dyn="selo"]');
+        if (tagSelo) tagSelo.className = 'mov-selo' + d.seloClasse;
         var nav = card.querySelector('[data-acao="navegar"]');
         if (nav && nav.textContent !== d.navTexto) nav.textContent = d.navTexto;
       });
@@ -1676,12 +1748,57 @@
       b.setAttribute('aria-pressed', modoMovimento ? 'true' : 'false');
       b.classList.toggle('ativo', modoMovimento);
     }
+    // Mantém a tela acordada enquanto dirigindo. O navegador libera o wake lock
+    // ao ir para o segundo plano, então pedimos de novo ao voltar/tocar na tela.
+    function atualizarWakeBadge() {
+      var el = $('wakeBadge');
+      if (!el) return;
+      el.hidden = !modoMovimento;
+      if (!modoMovimento) { el.textContent = ''; el.className = 'mov-wake'; return; }
+      var ok = !!wakeLock;
+      el.textContent = ok ? 'Tela acordada'
+        : ('wakeLock' in navigator ? 'Tela pode dormir — toque na tela' : 'Sem bloqueio de tela');
+      el.className = 'mov-wake' + (ok ? ' ok' : ' atencao');
+    }
+    function solicitarWakeLock() {
+      try {
+        if (!modoMovimento || !('wakeLock' in navigator) || wakeLock) { atualizarWakeBadge(); return; }
+        navigator.wakeLock.request('screen').then(function (l) {
+          wakeLock = l;
+          try { l.addEventListener('release', function () { wakeLock = null; atualizarWakeBadge(); }); } catch (e) { }
+          atualizarWakeBadge();
+        }).catch(function () { atualizarWakeBadge(); });
+      } catch (e) { atualizarWakeBadge(); }
+    }
+    function liberarWakeLock() {
+      try { if (wakeLock) wakeLock.release(); } catch (e) { }
+      wakeLock = null;
+      atualizarWakeBadge();
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && modoMovimento) solicitarWakeLock();
+    });
+    document.addEventListener('click', function () {
+      if (modoMovimento && !wakeLock) solicitarWakeLock();
+    });
+
     function definirModoMovimento(ativo) {
       modoMovimento = !!ativo;
       document.body.classList.toggle('modo-movimento', modoMovimento);
       $('painelMovimento').hidden = !modoMovimento;
       atualizarRotuloMovimento();
       try { localStorage.setItem('geobusca.movimento.v1', modoMovimento ? '1' : '0'); } catch (e) { }
+      // Entrando no modo moto, seleciona o veículo mais urgente e já agenda a conferência de 20 s.
+      if (modoMovimento && casos.length) {
+        var melhor = casos.slice().sort(function (a, b) { return movPrioridade(a) - movPrioridade(b); })[0];
+        if (melhor) atualId = melhor.id;
+      }
+      casos.forEach(function (c) { c.proximaConsulta = Date.now(); });
+      if (modoMovimento) solicitarWakeLock(); else liberarWakeLock();
+      if (timerLocalizacao) {
+        pararLocalizacaoAutomatica();
+        if (cfg.enviarLocalizacao) iniciarLocalizacaoAutomatica(false);
+      }
       renderMovimento();
       if (mapa) setTimeout(function () { try { mapa.invalidateSize(); } catch (e) { } }, 80);
     }
@@ -2097,7 +2214,7 @@
     }
 
     function aplicarConfig() {
-      cfg.intervalo = Math.max(60000, Number($('intervalo').value) || 60000);
+      cfg.intervalo = Math.max(20000, Number($('intervalo').value) || 20000);
       $('intervalo').value = String(cfg.intervalo);
       cfg.alertas = $('alertas').checked;
       var rotaAntes = cfg.mostrarRota;
@@ -2121,7 +2238,7 @@
       if (pessoalAntes !== cfg.ocultarPessoais) renderCaso();
       if (pushAntes !== cfg.notificacoesPush) ativarPush(cfg.notificacoesPush);
       if (sincAntes !== cfg.sincronizar && cfg.sincronizar) { carregarCasosServidor(false); enviarCasosServidor(); }
-      casos.forEach(function (c) { c.proximaConsulta = Date.now() + cfg.intervalo; });
+      casos.forEach(function (c) { c.proximaConsulta = Date.now() + intervaloConsulta(); });
       if (cfg.enviarLocalizacao) iniciarLocalizacaoAutomatica(true);
       else pararLocalizacaoAutomatica();
       if (cfg.mostrarRota) {
@@ -2147,6 +2264,10 @@
         }
         if (!c.ocupado && agora >= (c.proximaConsulta || 0)) consultar(c);
       });
+      if (modoMovimento && agora - ultimaCargaCelular > 20000) {
+        ultimaCargaCelular = agora;
+        carregarLocalizacaoCelular();
+      }
       renderStatus();
       if (cfg.mostrarRota && posicaoCelular && agora - rotaCache.hora > 90000) atualizarRota(false);
     }
@@ -2238,21 +2359,30 @@
     window.addEventListener('resize', atualizarRotuloMovimento);
     $('btnModoMovimento').onclick = function () { definirModoMovimento(!modoMovimento); };
     $('btnSairMovimento').onclick = function () { definirModoMovimento(false); };
+    function selecionarVeiculoMovimento(c) {
+      if (!c || atualId === c.id) return;
+      atualId = c.id;
+      if (navegando) pararNavegacao();
+      if (mapa) { mapa._ajustado = false; mapa._rotaAjustada = false; }
+      renderTudo();
+      if (mapa) setTimeout(function () { try { centrarNoVeiculo(); } catch (e) { } }, 80);
+    }
     $('movimentoCards').addEventListener('click', function (e) {
-      var b = e.target;
-      while (b && b !== this && !(b.tagName === 'BUTTON' && b.hasAttribute('data-acao'))) b = b.parentNode;
-      if (!b || b === this) return;
-      var id = b.getAttribute('data-id');
+      var alvo = e.target;
+      var botao = alvo;
+      while (botao && botao !== this && !(botao.tagName === 'BUTTON' && botao.hasAttribute('data-acao'))) botao = botao.parentNode;
+      var cartao = alvo;
+      while (cartao && cartao !== this && !(cartao.classList && cartao.classList.contains('mov-cartao'))) cartao = cartao.parentNode;
+      var id = (botao && botao !== this) ? botao.getAttribute('data-id')
+        : (cartao && cartao !== this) ? cartao.getAttribute('data-id') : null;
+      if (!id) return;
       var c = casos.filter(function (x) { return x.id === id; })[0];
       if (!c) return;
-      var acao = b.getAttribute('data-acao');
-      if (acao === 'mapa' || (acao === 'navegar' && atualId !== c.id)) {
-        atualId = c.id;
-        if (navegando) pararNavegacao();
-        if (mapa) { mapa._ajustado = false; mapa._rotaAjustada = false; }
-        renderTudo();
-      }
-      if (acao === 'mapa') return;
+      // Toque em qualquer lugar do cartão seleciona o veículo.
+      if (!botao || botao === this) { selecionarVeiculoMovimento(c); return; }
+      var acao = botao.getAttribute('data-acao');
+      if (acao === 'mapa') { selecionarVeiculoMovimento(c); return; }
+      if (acao === 'navegar' && atualId !== c.id) selecionarVeiculoMovimento(c);
       if (acao === 'navegar') {
         if (navegando) pararNavegacao(); else iniciarNavegacao();
         renderMovimento();
@@ -2405,7 +2535,7 @@
     try { definirModoMovimento(localStorage.getItem('geobusca.movimento.v1') === '1'); }
     catch (e) { definirModoMovimento(false); }
     renderTudo();
-    casos.forEach(function (c) { if (!c.proximaConsulta) c.proximaConsulta = Date.now() + cfg.intervalo; });
+    casos.forEach(function (c) { if (!c.proximaConsulta) c.proximaConsulta = Date.now() + intervaloConsulta(); });
     setInterval(tick, 1000);
     tick();
     carregarLinkPublico();

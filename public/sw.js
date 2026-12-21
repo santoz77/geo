@@ -1,6 +1,6 @@
 /* Service worker do painel GeoBusca: guarda só o "casco" do aplicativo.
    Nunca guarda respostas de /api, mapas externos nem rotas (dados mudam toda hora). */
-var CACHE = 'geobusca-shell-online-v10';
+var CACHE = 'geobusca-shell-online-v11';
 var SHELL = [
   '/',
   '/index.html',
