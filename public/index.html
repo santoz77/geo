@@ -24,6 +24,7 @@
       </div>
     </div>
     <div class="header-meta">
+      <button class="header-btn" id="btnModoMovimento" type="button" aria-pressed="false">Acompanhar em movimento</button>
       <span class="header-pill" id="relatorio">Nenhum caso monitorado</span>
     </div>
   </header>
@@ -137,6 +138,18 @@
         <h2>Nenhum veículo monitorado</h2>
         <p>Cole o texto da ocorrência em <strong>Nova ocorrência</strong> e toque em <strong>Importar e monitorar</strong>.</p>
       </div>
+
+      <section class="movimento" id="painelMovimento" hidden aria-label="Acompanhamento em movimento">
+        <div class="movimento-topo">
+          <div>
+            <div class="eyebrow">Modo moto</div>
+            <h2>Acompanhamento em movimento</h2>
+          </div>
+          <button id="btnSairMovimento" type="button" class="movimento-sair">Voltar ao completo</button>
+        </div>
+        <div class="movimento-cards" id="movimentoCards"></div>
+        <p class="movimento-dica">Toque no veículo para abrir no mapa. A rota do celular até o veículo continua em verde.</p>
+      </section>
 
       <div id="painelCaso" hidden>
         <div class="topo">
@@ -750,6 +763,7 @@
           atualizarRota(true); iniciarWatchNavegacao();
         }, function () { iniciarWatchNavegacao(); }, { enableHighAccuracy: true, timeout: 15000 });
       } else { atualizarRota(true); iniciarWatchNavegacao(); }
+      renderMovimento();
     }
     function pararNavegacao() {
       navegando = false;
@@ -759,6 +773,7 @@
       $('btnNavegar').textContent = 'Navegar até o veículo';
       navUltimaEtapa = -1; navUltimoAviso = {};
       atualizarBotaoSeguir();
+      renderMovimento();
     }
 
     function extrairPosicao(data, tsAquisicao) {
@@ -902,6 +917,18 @@
         })
       };
     }
+    // Quando o link expira, a SAT devolve só o histórico e não traz o cadastro.
+    // Mesclar evita apagar nome/contrato/retirada/devolução já conhecidos.
+    function mesclarSat(antigo, novo) {
+      var out = Object.assign({}, antigo || {});
+      Object.keys(novo || {}).forEach(function (k) {
+        var v = novo[k];
+        if (v === '' || v == null) return;
+        if (v && typeof v === 'object' && !Array.isArray(v)) out[k] = mesclarSat(out[k] || {}, v);
+        else out[k] = v;
+      });
+      return out;
+    }
 
     function beep() {
       try {
@@ -960,7 +987,7 @@
       c.fontePosicao = origem || 'link';
       if (c.fontePosicao === 'link') c.linkInativo = false;
       else if (c.fontePosicao === 'historico') c.linkInativo = true;
-      c.sat = extrairDadosSAT(dadosBrutos);
+      c.sat = mesclarSat(c.sat, extrairDadosSAT(dadosBrutos));
       if (pos.imei) c.imei = pos.imei;
       if (mudou) {
         c.historico.push(pos);
@@ -1514,6 +1541,134 @@
       vb.textContent = ver.texto;
       var btnNovoLink = $('btnColarNovoLink');
       if (btnNovoLink) btnNovoLink.hidden = !(c && c.linkInativo);
+      atualizarMovimentoLeve();
+    }
+
+    // Modo moto: cartões com o essencial de cada veículo e os dados do contrato.
+    var modoMovimento = false;
+    function movHora(v) {
+      var ms = msSAT(v);
+      return ms ? new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—';
+    }
+    function movDataCurta(v) {
+      var ms = msSAT(v);
+      if (!ms) return v ? String(v) : '—';
+      var d = new Date(ms);
+      return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' +
+        d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    }
+    function movLinha(k, v, dyn) {
+      return '<div class="mov-linha"><b>' + esc(k) + '</b><span' +
+        (dyn ? ' data-dyn="' + dyn + '"' : '') + '>' + esc(v || '—') + '</span></div>';
+    }
+    function movEstado(c) {
+      if (c.ocupado) return { texto: 'Consultando...', classe: 'atencao' };
+      if (c.status === 'erro') return { texto: 'Erro', classe: 'erro' };
+      if (c.linkInativo) return { texto: 'Link expirado', classe: 'erro' };
+      if (c.fontePosicao === 'historico') return { texto: 'Histórico SAT', classe: 'atencao' };
+      if (c.status === 'cache' || c.fontePosicao === 'cache') return { texto: 'Em cache', classe: 'atencao' };
+      if (c.status === 'ok') return { texto: 'Monitorando', classe: 'ok' };
+      return { texto: 'Aguardando', classe: '' };
+    }
+    function dadosMovimento(c) {
+      var ult = c.historico[c.historico.length - 1] || null;
+      var estado = movEstado(c);
+      var seg = Math.max(0, Math.ceil(((c.proximaConsulta || Date.now()) - Date.now()) / 1000));
+      var ig = ult && ult.ignicao;
+      var idade = '';
+      if (ult && ult.eventDate && msSAT(ult.eventDate)) {
+        var min = Math.max(0, Math.round((Date.now() - msSAT(ult.eventDate)) / 60000));
+        idade = min < 1 ? 'agora' : min < 60 ? ('há ' + min + ' min') : ('há ' + Math.floor(min / 60) + 'h' + (min % 60) + 'min');
+      }
+      return {
+        ativo: c.id === atualId,
+        posicao: ult ? movHora(ult.eventDate) + ' · ' + idade : 'Aguardando',
+        velocidade: ult && ult.velocidade != null ? (ult.velocidade + ' km/h') : '—',
+        endereco: ult && ult.endereco ? ult.endereco : '',
+        estadoTexto: estado.texto, estadoClasse: estado.classe,
+        ignicaoTexto: 'Ignição ' + (ig === 'on' ? 'ligada' : ig === 'off' ? 'desligada' : '—'),
+        ignicaoClasse: ig === 'on' ? ' ok' : ig === 'off' ? ' atencao' : '',
+        segTexto: 'Atualiza em ' + seg + 's',
+        navTexto: navegando && c.id === atualId ? 'Parar rota' : 'Navegar'
+      };
+    }
+    function renderMovimento() {
+      var painel = $('painelMovimento');
+      if (!painel || painel.hidden) return;
+      var el = $('movimentoCards');
+      var verPessoal = pessoaisVisiveis();
+      var html = '';
+      casos.forEach(function (c) {
+        var s = c.sat || {};
+        var pessoa = s.pessoa || {};
+        var d = dadosMovimento(c);
+        html += '<article class="mov-cartao' + (d.ativo ? ' ativo' : '') + '" data-id="' + esc(c.id) + '">' +
+          '<div class="mov-placa">' + esc(c.placa || 'Sem placa') + '</div>' +
+          movLinha('Nome', verPessoal ? pessoa.nome : 'oculto') +
+          movLinha('Contrato', s.contrato) +
+          movLinha('Retirada', movDataCurta(s.retirada)) +
+          movLinha('Devolução', movDataCurta(s.devolucao)) +
+          movLinha('Posição', d.posicao, 'posicao') +
+          movLinha('Velocidade', d.velocidade, 'velocidade') +
+          '<div class="mov-endereco" data-dyn="endereco">' + esc(d.endereco) + '</div>' +
+          '<div class="mov-estado">' +
+            '<span class="mov-tag ' + d.estadoClasse + '" data-dyn="estado">' + esc(d.estadoTexto) + '</span>' +
+            '<span class="mov-tag' + d.ignicaoClasse + '" data-dyn="ignicao">' + esc(d.ignicaoTexto) + '</span>' +
+            '<span class="mov-tag" data-dyn="seg">' + esc(d.segTexto) + '</span>' +
+          '</div>' +
+          '<div class="mov-acoes">' +
+            '<button type="button" data-acao="mapa" data-id="' + esc(c.id) + '">Ver no mapa</button>' +
+            '<button type="button" class="primary" data-acao="navegar" data-id="' + esc(c.id) + '">' + esc(d.navTexto) + '</button>' +
+            '<button type="button" data-acao="atualizar" data-id="' + esc(c.id) + '">Atualizar agora</button>' +
+            '<button type="button" data-acao="forcar" data-id="' + esc(c.id) + '">Forçar SAT</button>' +
+          '</div></article>';
+      });
+      if (!casos.length) html = '<div class="mov-vazio">Nenhum veículo monitorado. Volte ao painel completo para adicionar um.</div>';
+      el.innerHTML = html;
+    }
+    function atualizarMovimentoLeve() {
+      var painel = $('painelMovimento');
+      if (!painel || painel.hidden) return;
+      Array.prototype.forEach.call(painel.querySelectorAll('.mov-cartao'), function (card) {
+        var id = card.getAttribute('data-id');
+        var c = casos.filter(function (x) { return x.id === id; })[0];
+        if (!c) return;
+        var d = dadosMovimento(c);
+        card.classList.toggle('ativo', d.ativo);
+        function texto(campo, valor) {
+          var el = card.querySelector('[data-dyn="' + campo + '"]');
+          if (el && el.textContent !== valor) el.textContent = valor;
+        }
+        texto('posicao', d.posicao);
+        texto('velocidade', d.velocidade);
+        texto('endereco', d.endereco);
+        texto('estado', d.estadoTexto);
+        texto('ignicao', d.ignicaoTexto);
+        texto('seg', d.segTexto);
+        var tagEstado = card.querySelector('[data-dyn="estado"]');
+        if (tagEstado) tagEstado.className = 'mov-tag ' + d.estadoClasse;
+        var tagIgnicao = card.querySelector('[data-dyn="ignicao"]');
+        if (tagIgnicao) tagIgnicao.className = 'mov-tag' + d.ignicaoClasse;
+        var nav = card.querySelector('[data-acao="navegar"]');
+        if (nav && nav.textContent !== d.navTexto) nav.textContent = d.navTexto;
+      });
+    }
+    function atualizarRotuloMovimento() {
+      var b = $('btnModoMovimento');
+      b.textContent = window.innerWidth <= 700
+        ? (modoMovimento ? 'Voltar' : 'Modo moto')
+        : (modoMovimento ? 'Voltar ao completo' : 'Acompanhar em movimento');
+      b.setAttribute('aria-pressed', modoMovimento ? 'true' : 'false');
+      b.classList.toggle('ativo', modoMovimento);
+    }
+    function definirModoMovimento(ativo) {
+      modoMovimento = !!ativo;
+      document.body.classList.toggle('modo-movimento', modoMovimento);
+      $('painelMovimento').hidden = !modoMovimento;
+      atualizarRotuloMovimento();
+      try { localStorage.setItem('geobusca.movimento.v1', modoMovimento ? '1' : '0'); } catch (e) { }
+      renderMovimento();
+      if (mapa) setTimeout(function () { try { mapa.invalidateSize(); } catch (e) { } }, 80);
     }
 
     // Compara a última consulta do painel com a atualização real informada pelo link original
@@ -1709,6 +1864,7 @@
     function renderCaso() {
       var c = casoAtual();
       document.body.classList.toggle('sem-caso', !c);
+      renderMovimento();
       $('semCaso').hidden = !!c;
       $('painelCaso').hidden = !c;
       if (!c) { limparRota(); $('rotaBadge').hidden = true; renderLista(); renderStatus(); return; }
@@ -2064,6 +2220,34 @@
         }
       } catch (e) { $('erroImportar').textContent = e.message; }
     };
+    window.addEventListener('resize', atualizarRotuloMovimento);
+    $('btnModoMovimento').onclick = function () { definirModoMovimento(!modoMovimento); };
+    $('btnSairMovimento').onclick = function () { definirModoMovimento(false); };
+    $('movimentoCards').addEventListener('click', function (e) {
+      var b = e.target;
+      while (b && b !== this && !(b.tagName === 'BUTTON' && b.hasAttribute('data-acao'))) b = b.parentNode;
+      if (!b || b === this) return;
+      var id = b.getAttribute('data-id');
+      var c = casos.filter(function (x) { return x.id === id; })[0];
+      if (!c) return;
+      var acao = b.getAttribute('data-acao');
+      if (acao === 'mapa' || (acao === 'navegar' && atualId !== c.id)) {
+        atualId = c.id;
+        if (navegando) pararNavegacao();
+        if (mapa) { mapa._ajustado = false; mapa._rotaAjustada = false; }
+        renderTudo();
+      }
+      if (acao === 'mapa') return;
+      if (acao === 'navegar') {
+        if (navegando) pararNavegacao(); else iniciarNavegacao();
+        renderMovimento();
+      } else if (acao === 'atualizar') {
+        consultar(c);
+      } else if (acao === 'forcar') {
+        consultar(c, true);
+        if (c.imei) carregarHistoricoSAT(c, true);
+      }
+    });
     $('btnAtualizar').onclick = function () { var c = casoAtual(); if (c) consultar(c); };
     $('btnForcarSAT').onclick = function () {
       var c = casoAtual();
@@ -2201,6 +2385,8 @@
     $('notificacoesPush').checked = !!cfg.notificacoesPush;
     $('estiloMapa').value = cfg.estiloMapa || 'escuro';
     initMapa();
+    try { definirModoMovimento(localStorage.getItem('geobusca.movimento.v1') === '1'); }
+    catch (e) { definirModoMovimento(false); }
     renderTudo();
     casos.forEach(function (c) { if (!c.proximaConsulta) c.proximaConsulta = Date.now() + cfg.intervalo; });
     setInterval(tick, 1000);
