@@ -87,7 +87,8 @@
           <div>
             <label for="intervalo">Atualizar a cada</label>
             <select id="intervalo">
-              <option value="120000" selected>2 minutos</option>
+              <option value="60000" selected>1 minuto</option>
+              <option value="120000">2 minutos</option>
               <option value="300000">5 minutos</option>
               <option value="600000">10 minutos</option>
             </select>
@@ -270,14 +271,14 @@
     // Migração única: quem tinha o tema escuro salvo passa a ver o tema original.
     var migrarTema = !cfgSalvo.temaOriginal;
     if (migrarTema) { cfgSalvo.estiloMapa = 'claro'; cfgSalvo.temaOriginal = true; }
-    // Intervalo mínimo passou a ser 2 minutos para reduzir consultas à SAT em uso real.
-    var migrarIntervalo = Number(cfgSalvo.intervalo) > 0 && Number(cfgSalvo.intervalo) < 120000;
-    if (migrarIntervalo) cfgSalvo.intervalo = 120000;
+    // Migração única: quem tinha 2 min salvo passa a atualizar a cada 60s.
+    var migrarIntervalo = !cfgSalvo.intervalo60;
+    if (migrarIntervalo) { cfgSalvo.intervalo = 60000; cfgSalvo.intervalo60 = true; }
     var cfg = Object.assign({
-      intervalo: 120000, alertas: true, mostrarRota: true, enviarLocalizacao: false, estiloMapa: 'claro',
+      intervalo: 60000, alertas: true, mostrarRota: true, enviarLocalizacao: false, estiloMapa: 'claro',
       sincronizar: true, agruparAntigos: true, ocultarPessoais: false, notificacoesPush: false
     }, cfgSalvo);
-    cfg.intervalo = Math.max(120000, Number(cfg.intervalo) || 120000);
+    cfg.intervalo = Math.max(60000, Number(cfg.intervalo) || 60000);
     if (migrarTema || migrarIntervalo) salvarCfg();
     // Link compartilhado: ?publico=1 força a ocultação dos dados pessoais neste dispositivo.
     var modoPublico = /[?&]publico=1(?:&|$)/.test(location.search);
@@ -1925,7 +1926,7 @@
     }
 
     function aplicarConfig() {
-      cfg.intervalo = Math.max(120000, Number($('intervalo').value) || 120000);
+      cfg.intervalo = Math.max(60000, Number($('intervalo').value) || 60000);
       $('intervalo').value = String(cfg.intervalo);
       cfg.alertas = $('alertas').checked;
       var rotaAntes = cfg.mostrarRota;
