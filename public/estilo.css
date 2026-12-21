@@ -291,7 +291,7 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow:
 }
 .nav-rua { font-size: 12.5px; color: var(--muted); }
 .nav-restante { font-size: 11.5px; color: var(--muted-2); margin-top: 4px; }
-.nav-acoes { display: flex; gap: 8px; margin-top: 12px; }
+.nav-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .nav-acoes button { flex: 1; font-size: 11.5px; padding: 7px 10px; }
 .status-stack { margin-top: 12px; display: grid; gap: 7px; }
 .ignicao-badge {
@@ -473,63 +473,33 @@ tbody tr:hover { background: var(--surface-2); }
 }
 .movimento-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .mov-cartao {
-  min-width: 0; padding: 11px 12px; border-radius: 14px;
+  position: relative; min-width: 0; min-height: 84px; padding: 14px 12px; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; cursor: pointer; user-select: none; touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   border: 1px solid var(--border);
   background: linear-gradient(180deg, rgba(20, 36, 59, .8), rgba(11, 19, 34, .96));
   box-shadow: 0 8px 22px rgba(0, 0, 0, .28);
 }
+.mov-cartao:active { transform: scale(.985); }
 .mov-cartao.ativo { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft), 0 8px 22px rgba(0, 0, 0, .28); }
 .mov-placa {
-  font-size: clamp(17px, 4.4vw, 23px); font-weight: 850; letter-spacing: -.6px;
+  font-size: clamp(18px, 4.6vw, 24px); font-weight: 850; letter-spacing: -.6px;
   line-height: 1.1; font-variant-numeric: tabular-nums;
 }
-.mov-linha {
-  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
-  margin-top: 5px; font-size: 11.5px;
-}
-.mov-linha b {
-  flex: 0 0 auto; color: var(--muted-2); font-size: 9px;
-  text-transform: uppercase; letter-spacing: .07em;
-}
-.mov-linha span { min-width: 0; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.mov-estado { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-.mov-tag {
-  padding: 4px 8px; border-radius: 999px; font-size: 10px; font-weight: 850;
-  border: 1px solid var(--border); background: var(--surface-3); color: var(--muted);
-}
-.mov-tag.ok { color: var(--success); border-color: rgba(53, 211, 153, .4); background: var(--success-soft); }
-.mov-tag.atencao { color: var(--warning); border-color: rgba(255, 181, 71, .4); background: var(--warning-soft); }
-.mov-tag.erro { color: var(--danger); border-color: rgba(255, 96, 112, .4); background: var(--danger-soft); }
-.mov-endereco {
-  margin-top: 7px; font-size: 11px; color: var(--muted); line-height: 1.35;
+.mov-modelo {
+  max-width: 100%; margin-top: 4px; font-size: 13px; font-weight: 700;
+  line-height: 1.25; color: var(--muted);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.mov-acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 9px; }
-.mov-acoes button {
-  min-height: 44px; padding: 8px 6px; border-radius: 11px;
-  border: 1px solid var(--border-strong); background: var(--surface-2);
-  color: var(--text); font-size: 12px; font-weight: 800;
-}
-.mov-acoes button.primary {
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  border-color: transparent; color: #04101f;
+.mov-selecionado {
+  position: absolute; top: 6px; right: 7px;
+  width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--accent); color: #04101f;
+  font-size: 12px; font-weight: 950; line-height: 1;
 }
 .movimento-dica { margin: 9px 2px 0; font-size: 10.5px; color: var(--muted-2); }
-.mov-cabecalho { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
-.mov-selo {
-  padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 850;
-  border: 1px solid var(--border); background: var(--surface-3); color: var(--muted);
-}
-.mov-selo.ok { color: var(--success); border-color: rgba(53, 211, 153, .4); background: var(--success-soft); }
-.mov-selo.atencao { color: var(--warning); border-color: rgba(255, 181, 71, .4); background: var(--warning-soft); }
-.mov-selecionado {
-  font-size: 9.5px; font-weight: 850; text-transform: uppercase;
-  letter-spacing: .06em; color: var(--accent);
-}
-.mov-distancia {
-  margin-top: 6px; font-size: clamp(17px, 5vw, 22px); font-weight: 850;
-  line-height: 1.15; color: var(--accent); font-variant-numeric: tabular-nums;
-}
 .mov-wake {
   display: inline-block; margin-top: 5px; padding: 3px 8px; border-radius: 999px;
   font-size: 10px; font-weight: 800; border: 1px solid var(--border);
@@ -634,13 +604,10 @@ body.modo-movimento .mapa-actions button { flex: 1 1 45%; }
   body.modo-movimento .header-btn { min-height: 44px; padding: 8px 10px; font-size: 11.5px; }
   body.modo-movimento .movimento-topo h2 { font-size: 15px; }
   body.modo-movimento .movimento-dica { display: none; }
-  body.modo-movimento .mov-linha { font-size: 13px; }
-  body.modo-movimento .mov-linha b { font-size: 10px; }
-  body.modo-movimento .mov-endereco { font-size: 12.5px; color: var(--text); }
-  body.modo-movimento .mov-tag { font-size: 11.5px; padding: 6px 9px; }
-  body.modo-movimento .mov-selo { font-size: 11px; padding: 5px 9px; }
-  body.modo-movimento .mov-distancia { font-size: clamp(19px, 5.5vw, 25px); }
-  body.modo-movimento .mov-acoes button { min-height: 50px; font-size: 13px; }
+  body.modo-movimento .mov-cartao { min-height: 92px; padding: 16px 12px; }
+  body.modo-movimento .mov-placa { font-size: clamp(20px, 6vw, 27px); }
+  body.modo-movimento .mov-modelo { font-size: 14px; color: var(--text); }
+  body.modo-movimento .mov-selecionado { width: 24px; height: 24px; font-size: 14px; }
 }
 
 @media (max-width: 420px) {
@@ -655,5 +622,5 @@ body.modo-movimento .mapa-actions button { flex: 1 1 45%; }
   body.modo-movimento .movimento-cards { grid-template-columns: 1fr; }
   body.modo-movimento #mapa { height: calc(100vh - 150px); min-height: 200px; }
   body.modo-movimento .movimento-topo h2 { font-size: 14px; }
-  body.modo-movimento .mov-acoes button { min-height: 42px; }
+  body.modo-movimento .mov-cartao { min-height: 64px; padding: 9px; }
 }

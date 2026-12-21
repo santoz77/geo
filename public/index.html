@@ -143,14 +143,14 @@
       <section class="movimento" id="painelMovimento" hidden aria-label="Acompanhamento em movimento">
         <div class="movimento-topo">
           <div>
-            <div class="eyebrow">Modo moto · atualização a cada 20 s</div>
+            <div class="eyebrow">Modo moto</div>
             <h2>Acompanhamento em movimento</h2>
             <span class="mov-wake" id="wakeBadge" hidden></span>
           </div>
           <button id="btnSairMovimento" type="button" class="movimento-sair">Voltar ao completo</button>
         </div>
         <div class="movimento-cards" id="movimentoCards"></div>
-        <p class="movimento-dica">Toque no cartão para selecionar o veículo. A tela fica ligada e a rota verde até o veículo continua ativa.</p>
+        <p class="movimento-dica">Toque na placa para selecionar o veículo. Os detalhes completos ficam no modo normal.</p>
       </section>
 
       <div id="painelCaso" hidden>
@@ -186,6 +186,7 @@
                 <div class="nav-rua" id="navRua"></div>
                 <div class="nav-restante" id="navRestante"></div>
                 <div class="nav-acoes">
+                  <button id="navGoogle" class="primary">Abrir no Google Maps</button>
                   <button id="navVoz">Voz ligada</button>
                   <button id="navCentralizar">Centralizar</button>
                   <button id="navFechar">Sair</button>
@@ -337,8 +338,9 @@
     var posicaoCelular = null;
     var rumoCelular = null, wakeLock = null, ultimaCargaCelular = 0;
     var rotaCache = { chave: '', hora: 0, dados: null };
-    var rotaEmAndamento = false;
+    var rotaEmAndamento = false, rotaPendente = false;
     var navegando = false, navWatchId = null, navVoz = true, navUltimaEtapa = -1, navUltimoAviso = {};
+    var navAvisoTimer = null, ultimaOrigemRotaNav = '';
     var pushSubscription = null, regPush = null;
     var relinkCasoId = null;
     var casosRemovidos = [], readdPendentes = [];
@@ -700,7 +702,17 @@
     function atualizarGuiado() {
       if (!navegando) return;
       var elI = $('navInstrucao'), elD = $('navDistancia'), elR = $('navRua'), elT = $('navRestante');
-      if (!posicaoCelular || !rotaCache || !rotaCache.pontos) { elI.textContent = 'Aguardando GPS...'; return; }
+      if (!posicaoCelular) {
+        elI.textContent = 'Lendo o GPS do celular...';
+        elR.textContent = 'Se demorar, toque em “Abrir no Google Maps”.';
+        elD.textContent = ''; elT.textContent = '';
+        return;
+      }
+      if (!rotaCache || !rotaCache.pontos) {
+        elI.textContent = 'Calculando a rota até o veículo...';
+        elR.textContent = 'Aguarde alguns segundos';
+        return;
+      }
       var dados = rotaCache;
       prepararNavegacao(dados);
       var andado = percorridoNaRota(dados, posicaoCelular.lat, posicaoCelular.lng);
@@ -740,16 +752,45 @@
         }
       });
     }
+    // Recalcula a rota quando o GPS.andar; sem isso o painel ficava preso em “Aguardando GPS”.
+    function atualizarRotaComGPS() {
+      if (!navegando || !posicaoCelular) { atualizarGuiado(); return; }
+      var chave = posicaoCelular.lat.toFixed(4) + ',' + posicaoCelular.lng.toFixed(4);
+      if (chave !== ultimaOrigemRotaNav || Date.now() - rotaCache.hora > 30000) {
+        ultimaOrigemRotaNav = chave;
+        atualizarRota(true);
+      } else {
+        atualizarGuiado();
+      }
+    }
+    function abrirNavegacaoGoogle() {
+      var c = casoAtual();
+      if (!c || !c.historico.length) return;
+      var p = c.historico[c.historico.length - 1];
+      var url = 'https://www.google.com/maps/dir/?api=1&destination=' +
+        encodeURIComponent(p.lat + ',' + p.lng) + '&travelmode=driving';
+      if (posicaoCelular) {
+        url += '&origin=' + encodeURIComponent(posicaoCelular.lat + ',' + posicaoCelular.lng);
+      }
+      window.open(url, '_blank', 'noopener');
+    }
     function iniciarWatchNavegacao() {
-      if (!navigator.geolocation) { $('navInstrucao').textContent = 'Este navegador não tem GPS.'; return; }
+      if (!navigator.geolocation) {
+        $('navInstrucao').textContent = 'Este navegador não tem GPS.';
+        $('navRua').textContent = 'Toque em “Abrir no Google Maps” para navegar.';
+        return;
+      }
       if (navWatchId != null) navigator.geolocation.clearWatch(navWatchId);
       navWatchId = navigator.geolocation.watchPosition(function (p) {
+        if (navAvisoTimer) { clearTimeout(navAvisoTimer); navAvisoTimer = null; }
         var d = { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy, hora: new Date(p.timestamp).toISOString() };
         atualizarCelularNoMapa(d);
         if (mapa) mapa.setView([d.lat, d.lng], Math.min(Math.max(mapa.getZoom(), 17), 18), { animate: false });
+        atualizarRotaComGPS();
         atualizarGuiado();
       }, function (e) {
         $('navInstrucao').textContent = 'GPS: ' + (e && e.message ? e.message : 'indisponível');
+        $('navRua').textContent = 'Permita a localização ou toque em “Abrir no Google Maps”.';
       }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 });
     }
     function iniciarNavegacao() {
@@ -759,22 +800,46 @@
         $('navInstrucao').textContent = 'Adicione um veículo antes de navegar.';
         return;
       }
+      // Navegar exige a rota verde: reativa a opção se ela estava desligada.
+      if (!cfg.mostrarRota) {
+        cfg.mostrarRota = true;
+        $('mostrarRota').checked = true;
+        salvarCfg();
+      }
       navegando = true;
+      ultimaOrigemRotaNav = '';
       $('navPainel').hidden = false;
       $('btnNavegar').textContent = 'Navegando…';
       $('navInstrucao').textContent = 'Lendo o GPS do celular...';
-      $('navDistancia').textContent = ''; $('navRua').textContent = ''; $('navRestante').textContent = '';
+      $('navRua').textContent = 'Se demorar, toque em “Abrir no Google Maps”.';
+      $('navDistancia').textContent = ''; $('navRestante').textContent = '';
       atualizarBotaoSeguir();
-      if (!posicaoCelular && navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(function (p) {
-          atualizarCelularNoMapa({ lat: p.coords.latitude, lng: p.coords.longitude, hora: new Date(p.timestamp).toISOString() });
-          atualizarRota(true); iniciarWatchNavegacao();
-        }, function () { iniciarWatchNavegacao(); }, { enableHighAccuracy: true, timeout: 15000 });
-      } else { atualizarRota(true); iniciarWatchNavegacao(); }
+      if (navAvisoTimer) clearTimeout(navAvisoTimer);
+      navAvisoTimer = setTimeout(function () {
+        if (navegando && !posicaoCelular) {
+          $('navInstrucao').textContent = 'GPS demorando para responder';
+          $('navRua').textContent = 'Toque em “Abrir no Google Maps” para começar agora.';
+        }
+      }, 8000);
+      function pronto(p) {
+        if (navAvisoTimer) { clearTimeout(navAvisoTimer); navAvisoTimer = null; }
+        atualizarCelularNoMapa({ lat: p.coords.latitude, lng: p.coords.longitude, hora: new Date(p.timestamp).toISOString() });
+        atualizarRotaComGPS();
+        iniciarWatchNavegacao();
+      }
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(pronto, function () {
+          // Mesmo falhando a leitura única, o watch pode conseguir depois.
+          iniciarWatchNavegacao();
+        }, { enableHighAccuracy: true, timeout: 15000 });
+      } else {
+        iniciarWatchNavegacao();
+      }
       renderMovimento();
     }
     function pararNavegacao() {
       navegando = false;
+      if (navAvisoTimer) { clearTimeout(navAvisoTimer); navAvisoTimer = null; }
       if (navWatchId != null && navigator.geolocation) { navigator.geolocation.clearWatch(navWatchId); navWatchId = null; }
       if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) { } }
       $('navPainel').hidden = true;
@@ -1468,7 +1533,7 @@
         aplicarRotaNoMapa(rotaCache);
         return;
       }
-      if (rotaEmAndamento) return;
+      if (rotaEmAndamento) { rotaPendente = true; return; }
       rotaEmAndamento = true;
       b.hidden = false; b.className = 'rota-badge'; b.textContent = 'Calculando rota...';
       var origem = posicaoCelular.lng.toFixed(6) + ',' + posicaoCelular.lat.toFixed(6);
@@ -1476,6 +1541,14 @@
       var url = 'https://router.project-osrm.org/route/v1/driving/' + origem + ';' + destino +
         '?overview=full&geometries=geojson&alternatives=false&steps=true';
       var ctrl = null, timer = null;
+      function concluirRota() {
+        if (timer) clearTimeout(timer);
+        rotaEmAndamento = false;
+        if (rotaPendente) {
+          rotaPendente = false;
+          setTimeout(function () { atualizarRota(true); }, 0);
+        }
+      }
       try {
         var opcoes = { cache: 'no-store' };
         if (typeof AbortController !== 'undefined') {
@@ -1511,14 +1584,10 @@
             rotaCache = dados;
             aplicarRotaNoMapa(dados);
           })
-          .then(function () {
-            if (timer) clearTimeout(timer);
-            rotaEmAndamento = false;
-          }, function () {
-            if (timer) clearTimeout(timer);
-            rotaEmAndamento = false;
-          });
-      } catch (e) { rotaEmAndamento = false; }
+          .then(concluirRota, concluirRota);
+      } catch (e) {
+        concluirRota();
+      }
     }
 
     function renderLista() {
@@ -1570,43 +1639,8 @@
       atualizarMovimentoLeve();
     }
 
-    // Modo moto: cartões com o essencial de cada veículo e os dados do contrato.
+    // Modo moto: seleção mínima (placa/modelo); detalhes ficam no modo normal.
     var modoMovimento = false;
-    function movHora(v) {
-      var ms = msSAT(v);
-      return ms ? new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—';
-    }
-    function movDataCurta(v) {
-      var ms = msSAT(v);
-      if (!ms) return v ? String(v) : '—';
-      var d = new Date(ms);
-      return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' +
-        d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    }
-    function movLinha(k, v, dyn) {
-      return '<div class="mov-linha"><b>' + esc(k) + '</b><span' +
-        (dyn ? ' data-dyn="' + dyn + '"' : '') + '>' + esc(v || '—') + '</span></div>';
-    }
-    function rumoTexto(graus) {
-      var nomes = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
-      return nomes[Math.round((((graus % 360) + 360) % 360) / 45) % 8];
-    }
-    function distanciaRumo(c) {
-      var ult = c && c.historico[c.historico.length - 1];
-      if (!ult || !posicaoCelular) return 'GPS do celular indisponível';
-      var metros = distanciaMetros(posicaoCelular, ult);
-      var dist = metros < 1000
-        ? (Math.max(10, Math.round(metros / 10) * 10) + ' m')
-        : ((metros / 1000).toFixed(1).replace('.', ',') + ' km');
-      var graus = rumoEntre([posicaoCelular.lat, posicaoCelular.lng], [ult.lat, ult.lng]);
-      if (rumoCelular != null && isFinite(Number(rumoCelular))) {
-        var dif = ((graus - Number(rumoCelular) + 540) % 360) - 180;
-        var rel = Math.abs(dif) < 45 ? 'à frente' : Math.abs(dif) > 135 ? 'atrás'
-          : (dif > 0 ? 'à direita' : 'à esquerda');
-        return dist + ' · ' + rel;
-      }
-      return dist + ' · ' + rumoTexto(graus);
-    }
     function movPrioridade(c) {
       var u = c && c.historico[c.historico.length - 1];
       if (!u) return 2;
@@ -1614,51 +1648,10 @@
       if (u.ignicao === 'off') return 1;
       return 2;
     }
-    function movSelo(c) {
-      var p = movPrioridade(c);
-      if (p === 0) return { texto: 'EM MOVIMENTO', classe: ' ok' };
-      if (p === 1) return { texto: 'PARADO', classe: ' atencao' };
-      return { texto: 'SEM DADOS', classe: '' };
-    }
-    function movEstado(c) {
-      if (c.ocupado) return { texto: 'Consultando...', classe: 'atencao' };
-      if (c.status === 'erro') return { texto: 'Erro', classe: 'erro' };
-      if (c.linkInativo) return { texto: 'Link expirado', classe: 'erro' };
-      if (c.fontePosicao === 'historico') return { texto: 'Histórico SAT', classe: 'atencao' };
-      if (c.status === 'cache' || c.fontePosicao === 'cache') return { texto: 'Em cache', classe: 'atencao' };
-      if (c.status === 'ok') return { texto: 'Monitorando', classe: 'ok' };
-      return { texto: 'Aguardando', classe: '' };
-    }
-    function dadosMovimento(c) {
-      var ult = c.historico[c.historico.length - 1] || null;
-      var estado = movEstado(c);
-      var seg = Math.max(0, Math.ceil(((c.proximaConsulta || Date.now()) - Date.now()) / 1000));
-      var ig = ult && ult.ignicao;
-      var idade = '';
-      if (ult && ult.eventDate && msSAT(ult.eventDate)) {
-        var min = Math.max(0, Math.round((Date.now() - msSAT(ult.eventDate)) / 60000));
-        idade = min < 1 ? 'agora' : min < 60 ? ('há ' + min + ' min') : ('há ' + Math.floor(min / 60) + 'h' + (min % 60) + 'min');
-      }
-      var selo = movSelo(c);
-      return {
-        ativo: c.id === atualId,
-        distancia: distanciaRumo(c),
-        seloTexto: selo.texto, seloClasse: selo.classe,
-        posicao: ult ? movHora(ult.eventDate) + ' · ' + idade : 'Aguardando',
-        velocidade: ult && ult.velocidade != null ? (ult.velocidade + ' km/h') : '—',
-        endereco: ult && ult.endereco ? ult.endereco : '',
-        estadoTexto: estado.texto, estadoClasse: estado.classe,
-        ignicaoTexto: 'Ignição ' + (ig === 'on' ? 'ligada' : ig === 'off' ? 'desligada' : '—'),
-        ignicaoClasse: ig === 'on' ? ' ok' : ig === 'off' ? ' atencao' : '',
-        segTexto: 'Atualiza em ' + seg + 's',
-        navTexto: navegando && c.id === atualId ? 'Parar rota' : 'Navegar'
-      };
-    }
     function renderMovimento() {
       var painel = $('painelMovimento');
       if (!painel || painel.hidden) return;
       var el = $('movimentoCards');
-      var verPessoal = pessoaisVisiveis();
       var html = '';
       // Em movimento primeiro; entre iguais, o mais perto do celular vem primeiro.
       var lista = casos.slice().sort(function (a, b) {
@@ -1669,33 +1662,14 @@
         var db = (posicaoCelular && ub) ? distanciaMetros(posicaoCelular, ub) : Infinity;
         return da - db;
       });
+      // No modo moto a seleção é mínima: só placa e modelo. Detalhes só no modo normal.
       lista.forEach(function (c) {
-        var s = c.sat || {};
-        var pessoa = s.pessoa || {};
-        var d = dadosMovimento(c);
-        html += '<article class="mov-cartao' + (d.ativo ? ' ativo' : '') + '" data-id="' + esc(c.id) + '">' +
+        var ativo = c.id === atualId;
+        html += '<article class="mov-cartao' + (ativo ? ' ativo' : '') + '" data-id="' + esc(c.id) + '">' +
           '<div class="mov-placa">' + esc(c.placa || 'Sem placa') + '</div>' +
-          '<div class="mov-cabecalho"><span class="mov-selo' + d.seloClasse + '" data-dyn="selo">' + esc(d.seloTexto) + '</span>' +
-          (d.ativo ? '<span class="mov-selecionado">Selecionado</span>' : '') + '</div>' +
-          '<div class="mov-distancia" data-dyn="distancia">' + esc(d.distancia) + '</div>' +
-          movLinha('Nome', verPessoal ? pessoa.nome : 'oculto') +
-          movLinha('Contrato', s.contrato) +
-          movLinha('Retirada', movDataCurta(s.retirada)) +
-          movLinha('Devolução', movDataCurta(s.devolucao)) +
-          movLinha('Posição', d.posicao, 'posicao') +
-          movLinha('Velocidade', d.velocidade, 'velocidade') +
-          '<div class="mov-endereco" data-dyn="endereco">' + esc(d.endereco) + '</div>' +
-          '<div class="mov-estado">' +
-            '<span class="mov-tag ' + d.estadoClasse + '" data-dyn="estado">' + esc(d.estadoTexto) + '</span>' +
-            '<span class="mov-tag' + d.ignicaoClasse + '" data-dyn="ignicao">' + esc(d.ignicaoTexto) + '</span>' +
-            '<span class="mov-tag" data-dyn="seg">' + esc(d.segTexto) + '</span>' +
-          '</div>' +
-          '<div class="mov-acoes">' +
-            '<button type="button" data-acao="mapa" data-id="' + esc(c.id) + '">Ver no mapa</button>' +
-            '<button type="button" class="primary" data-acao="navegar" data-id="' + esc(c.id) + '">' + esc(d.navTexto) + '</button>' +
-            '<button type="button" data-acao="atualizar" data-id="' + esc(c.id) + '">Atualizar agora</button>' +
-            '<button type="button" data-acao="forcar" data-id="' + esc(c.id) + '">Forçar SAT</button>' +
-          '</div></article>';
+          '<div class="mov-modelo">' + esc(c.modelo || 'Veículo') + '</div>' +
+          (ativo ? '<span class="mov-selecionado" title="Selecionado" aria-label="Selecionado">✓</span>' : '') +
+          '</article>';
       });
       if (!casos.length) html = '<div class="mov-vazio">Nenhum veículo monitorado. Volte ao painel completo para adicionar um.</div>';
       el.innerHTML = html;
@@ -1704,40 +1678,17 @@
       var painel = $('painelMovimento');
       if (!painel || painel.hidden) return;
       Array.prototype.forEach.call(painel.querySelectorAll('.mov-cartao'), function (card) {
-        var id = card.getAttribute('data-id');
-        var c = casos.filter(function (x) { return x.id === id; })[0];
-        if (!c) return;
-        var d = dadosMovimento(c);
-        card.classList.toggle('ativo', d.ativo);
-        function texto(campo, valor) {
-          var el = card.querySelector('[data-dyn="' + campo + '"]');
-          if (el && el.textContent !== valor) el.textContent = valor;
-        }
-        texto('distancia', d.distancia);
-        texto('selo', d.seloTexto);
-        texto('posicao', d.posicao);
-        texto('velocidade', d.velocidade);
-        texto('endereco', d.endereco);
-        texto('estado', d.estadoTexto);
-        texto('ignicao', d.ignicaoTexto);
-        texto('seg', d.segTexto);
+        var ativo = card.getAttribute('data-id') === atualId;
+        card.classList.toggle('ativo', ativo);
         var sel = card.querySelector('.mov-selecionado');
-        if (d.ativo && !sel) {
-          var cab = card.querySelector('.mov-cabecalho');
-          if (cab) {
-            var s = document.createElement('span');
-            s.className = 'mov-selecionado'; s.textContent = 'Selecionado';
-            cab.appendChild(s);
-          }
-        } else if (!d.ativo && sel && sel.parentNode) sel.parentNode.removeChild(sel);
-        var tagEstado = card.querySelector('[data-dyn="estado"]');
-        if (tagEstado) tagEstado.className = 'mov-tag ' + d.estadoClasse;
-        var tagIgnicao = card.querySelector('[data-dyn="ignicao"]');
-        if (tagIgnicao) tagIgnicao.className = 'mov-tag' + d.ignicaoClasse;
-        var tagSelo = card.querySelector('[data-dyn="selo"]');
-        if (tagSelo) tagSelo.className = 'mov-selo' + d.seloClasse;
-        var nav = card.querySelector('[data-acao="navegar"]');
-        if (nav && nav.textContent !== d.navTexto) nav.textContent = d.navTexto;
+        if (ativo && !sel) {
+          sel = document.createElement('span');
+          sel.className = 'mov-selecionado';
+          sel.title = 'Selecionado';
+          sel.setAttribute('aria-label', 'Selecionado');
+          sel.textContent = '✓';
+          card.appendChild(sel);
+        } else if (!ativo && sel && sel.parentNode) sel.parentNode.removeChild(sel);
       });
     }
     function atualizarRotuloMovimento() {
@@ -2450,6 +2401,7 @@
     };
     $('btnNavegar').onclick = function () { if (navegando) pararNavegacao(); else iniciarNavegacao(); };
     $('navFechar').onclick = pararNavegacao;
+    $('navGoogle').onclick = abrirNavegacaoGoogle;
     $('navVoz').onclick = function () {
       navVoz = !navVoz;
       $('navVoz').textContent = navVoz ? 'Voz ligada' : 'Voz desligada';
