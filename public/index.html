@@ -147,7 +147,10 @@
             <h2>Acompanhamento em movimento</h2>
             <span class="mov-wake" id="wakeBadge" hidden></span>
           </div>
-          <button id="btnSairMovimento" type="button" class="movimento-sair">Voltar ao completo</button>
+          <div class="movimento-botoes">
+            <button id="btnAtualizarMovimento" type="button" class="movimento-atualizar">Atualizar agora</button>
+            <button id="btnSairMovimento" type="button" class="movimento-sair">Voltar ao completo</button>
+          </div>
         </div>
         <div class="movimento-cards" id="movimentoCards"></div>
         <p class="movimento-dica">Toque na placa para selecionar o veículo. Os detalhes completos ficam no modo normal.</p>
@@ -192,6 +195,11 @@
                   <button id="navFechar">Sair</button>
                 </div>
               </div>
+            </div>
+            <div class="mov-localizacao" id="movLocalizacao" hidden>
+              <span class="mov-localizacao-titulo">Última localização</span>
+              <strong class="mov-localizacao-endereco" id="movLocalizacaoEndereco">—</strong>
+              <span class="mov-localizacao-hora" id="movLocalizacaoHora"></span>
             </div>
             <div class="status-stack">
               <div class="ignicao-badge" id="ignicaoBadge">Ignição: —</div>
@@ -1690,6 +1698,14 @@
           card.appendChild(sel);
         } else if (!ativo && sel && sel.parentNode) sel.parentNode.removeChild(sel);
       });
+      var btn = $('btnAtualizarMovimento');
+      if (btn) {
+        var c = casoAtual();
+        var ocupado = !!(c && c.ocupado);
+        var texto = ocupado ? 'Atualizando...' : 'Atualizar agora';
+        btn.disabled = ocupado;
+        if (btn.textContent !== texto) btn.textContent = texto;
+      }
     }
     function atualizarRotuloMovimento() {
       var b = $('btnModoMovimento');
@@ -1750,7 +1766,7 @@
         pararLocalizacaoAutomatica();
         if (cfg.enviarLocalizacao) iniciarLocalizacaoAutomatica(false);
       }
-      renderMovimento();
+      renderCaso();
       if (mapa) setTimeout(function () { try { mapa.invalidateSize(); } catch (e) { } }, 80);
     }
 
@@ -1946,10 +1962,12 @@
 
     function renderCaso() {
       var c = casoAtual();
+      var ml = $('movLocalizacao');
       document.body.classList.toggle('sem-caso', !c);
       renderMovimento();
       $('semCaso').hidden = !!c;
       $('painelCaso').hidden = !c;
+      if (ml) ml.hidden = !modoMovimento || !c;
       if (!c) { limparRota(); $('rotaBadge').hidden = true; renderLista(); renderStatus(); return; }
       $('tituloCaso').textContent = (c.placa || 'Veículo') + (c.cor ? ' · ' + c.cor : '');
       $('subtituloCaso').textContent = [c.operacao, c.modelo, c.tipoEvento, c.tipoOcorrencia].filter(Boolean).join(' · ');
@@ -1961,6 +1979,15 @@
       renderStatus();
       atualizarMapa(c);
       atualizarRota(false);
+      if (ml) {
+        var ultimo = c.historico[c.historico.length - 1] || null;
+        ml.hidden = !modoMovimento || !ultimo;
+        $('movLocalizacaoEndereco').textContent = ultimo
+          ? (ultimo.endereco || (Number(ultimo.lat).toFixed(5) + ', ' + Number(ultimo.lng).toFixed(5)))
+          : 'Aguardando a primeira posição';
+        $('movLocalizacaoHora').textContent = ultimo && ultimo.eventDate
+          ? formatarData(ultimo.eventDate) : '';
+      }
     }
     function renderTudo() { renderLista(); renderCaso(); }
 
@@ -2347,6 +2374,7 @@
       }
     });
     $('btnAtualizar').onclick = function () { var c = casoAtual(); if (c) consultar(c, true); };
+    $('btnAtualizarMovimento').onclick = function () { var c = casoAtual(); if (c) consultar(c, true); };
     $('btnForcarSAT').onclick = function () {
       var c = casoAtual();
       if (!c) return;
