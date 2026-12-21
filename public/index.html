@@ -325,7 +325,7 @@
     var mapa, marcador, marcadorCelular, rotaLinha, camadasMapa = [], agrupamentos;
     var ultimoLinkPublico = '';
     var installPrompt = null;
-    var historicoSATEmAndamento = false;
+    var historicosEmAndamento = {};
     var timerLocalizacao = null;
     var posicaoCelular = null;
     var rotaCache = { chave: '', hora: 0, dados: null };
@@ -974,9 +974,25 @@
       c.revisao = (Number(c.revisao) || 0) + 1;
     }
 
-    function aplicarPosicao(c, pos, dadosBrutos, origem) {
+    // Data oficial do evento (UTC da SAT). Usada para jamais permitir que um
+    // snapshot atrasado do link substitua um evento mais novo gravado na SAT.
+    function msPosicao(p) {
+      if (!p) return 0;
+      return Number(p.linkMs) || msSAT(p.eventDate || p.receivingDate) || 0;
+    }
+    function ordenarHistorico(c) {
+      c.historico.sort(function (a, b) { return msPosicao(a) - msPosicao(b); });
+      if (c.historico.length > 400) c.historico.splice(0, c.historico.length - 400);
+    }
+
+    function aplicarPosicao(c, pos, dadosBrutos, origem, forcar) {
       var ant = c.historico[c.historico.length - 1] || null;
-      var mudou = !ant || ant.lat !== pos.lat || ant.lng !== pos.lng || ant.eventDate !== pos.eventDate;
+      var agoraMs = msPosicao(pos);
+      var antesMs = msPosicao(ant);
+      // Exemplo real: o link devolveu 15:27 (20 km/h, ligado) enquanto a SAT já
+      // tinha 15:32 (parado, desligado, Rua Coronel Belisário). O mais novo ganha.
+      var maisNovo = !ant || !agoraMs || !antesMs || agoraMs >= antesMs;
+      var mudou = maisNovo && (!ant || ant.lat !== pos.lat || ant.lng !== pos.lng || ant.eventDate !== pos.eventDate);
       var agoraConsulta = Date.now();
       registrarAtualizacaoLink(c, pos, agoraConsulta);
       c.status = 'ok';
@@ -991,19 +1007,19 @@
       if (pos.imei) c.imei = pos.imei;
       if (mudou) {
         c.historico.push(pos);
-        if (c.historico.length > 400) c.historico.shift();
+        ordenarHistorico(c);
         if (ant) {
           var dist = distanciaMetros(ant, pos);
           var mudouIgnicao = !!(pos.ignicao && ant.ignicao && pos.ignicao !== ant.ignicao);
           if (!mudouIgnicao && (dist >= 5 || norm(ant.endereco) !== norm(pos.endereco))) dispararAlerta(c, pos, ant, dist);
         }
       }
-      if (pos.ignicao && pos.ignicao !== c.ultimaIgnicao) {
+      if (maisNovo && pos.ignicao && pos.ignicao !== c.ultimaIgnicao) {
         if (c.ultimaIgnicao) dispararAlertaIgnicao(c, pos, pos.ignicao === 'on');
         c.ultimaIgnicao = pos.ignicao;
       }
       salvarCasos();
-      if (origem !== 'historico') carregarHistoricoSAT(c, false);
+      if (origem !== 'historico') carregarHistoricoSAT(c, !!forcar);
       if (c.id === atualId) renderCaso();
     }
 
@@ -1057,7 +1073,7 @@
             var pos = extrairPosicao(data);
             if (!pos) throw new Error('A API não retornou uma posição válida.');
             var emCache = !!(data && data._cache);
-            aplicarPosicao(c, pos, data, emCache ? 'cache' : 'link');
+            aplicarPosicao(c, pos, data, emCache ? 'cache' : 'link', forcar);
             if (emCache) {
               var idade = Math.round(Number(data._cacheIdadeSeg) || 0);
               marcarCache(c, 'SAT indisponível; última posição em cache do servidor' +
@@ -1098,6 +1114,8 @@
                 });
               return;
             }
+            // Mesmo com o link fora, o histórico oficial pode trazer um evento mais novo.
+            if (c.imei) carregarHistoricoSAT(c, true);
             marcarCache(c, msg);
           })
           .then(finalizar, finalizar);
@@ -1222,9 +1240,9 @@
       return isFinite(lat) && isFinite(lng) && !(lat === 0 && lng === 0);
     }
     function carregarHistoricoSAT(c, forcar) {
-      if (!c || !c.imei || historicoSATEmAndamento) return;
+      if (!c || !c.imei || historicosEmAndamento[c.id]) return;
       if (!forcar && c.ultimoHistoricoSAT && Date.now() - c.ultimoHistoricoSAT < 300000) return;
-      historicoSATEmAndamento = true;
+      historicosEmAndamento[c.id] = true;
       var info = $('infoHistoricoSAT');
       if (c.id === atualId) info.textContent = 'Buscando eventos de posição no histórico da SAT...';
       var urlHistorico = '/api/historico?imei=' + encodeURIComponent(c.imei) + (forcar ? '&forcar=1' : '');
@@ -1254,10 +1272,7 @@
             adicionados++;
             if (item.linkMs && (!maisNovo || item.linkMs > maisNovo.linkMs)) maisNovo = item;
           });
-          c.historico.sort(function (a, b) {
-            return msSAT(a.eventDate) - msSAT(b.eventDate);
-          });
-          if (c.historico.length > 400) c.historico.splice(0, c.historico.length - 400);
+          ordenarHistorico(c);
           if (maisNovo) registrarAtualizacaoLink(c, maisNovo, Date.now());
           if (adicionados) {
             c.modificadoEm = Date.now();
@@ -1279,7 +1294,7 @@
             info.textContent = 'Histórico SAT indisponível: ' + (e && e.message ? e.message : 'erro') + '. Toque em Buscar histórico SAT para tentar de novo.';
           }
         })
-        .then(function () { historicoSATEmAndamento = false; }, function () { historicoSATEmAndamento = false; });
+        .then(function () { delete historicosEmAndamento[c.id]; }, function () { delete historicosEmAndamento[c.id]; });
     }
     function iniciarLocalizacaoAutomatica(imediato) {
       if (timerLocalizacao) return;
@@ -2242,13 +2257,15 @@
         if (navegando) pararNavegacao(); else iniciarNavegacao();
         renderMovimento();
       } else if (acao === 'atualizar') {
-        consultar(c);
+        // Atualizar agora deve buscar link e histórico de verdade, sem cache de 60 s
+        // nem o intervalo de 5 min do histórico SAT.
+        consultar(c, true);
       } else if (acao === 'forcar') {
         consultar(c, true);
         if (c.imei) carregarHistoricoSAT(c, true);
       }
     });
-    $('btnAtualizar').onclick = function () { var c = casoAtual(); if (c) consultar(c); };
+    $('btnAtualizar').onclick = function () { var c = casoAtual(); if (c) consultar(c, true); };
     $('btnForcarSAT').onclick = function () {
       var c = casoAtual();
       if (!c) return;
@@ -2260,7 +2277,7 @@
       var c = casoAtual();
       if (!c || c.ocupado) return;
       c.proximaConsulta = 0;
-      consultar(c);
+      consultar(c, true);
     };
     $('btnRemover').onclick = function () {
       var c = casoAtual();
