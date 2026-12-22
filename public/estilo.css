@@ -277,11 +277,12 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow:
   background: rgba(5,8,15,.82) !important; color: var(--muted) !important; font-size: 10px !important;
 }
 .tiles-escuros img { filter: invert(1) hue-rotate(190deg) brightness(.78) contrast(1.12) saturate(.75); }
+/* Painel de instruções fica ACIMA do mapa, em fluxo normal, sem cobrir o mapa. */
 .nav-painel {
-  position: absolute; z-index: 1000; top: 14px; left: 14px; right: 14px;
+  margin: 0 0 12px;
   background: rgba(4, 9, 18, .96); border: 2px solid var(--accent-2);
   border-radius: 15px; padding: 12px 14px;
-  box-shadow: 0 18px 44px rgba(0,0,0,.68); backdrop-filter: blur(10px);
+  box-shadow: 0 14px 34px rgba(0,0,0,.48);
 }
 .nav-cabecalho { display: flex; align-items: center; gap: 12px; }
 .nav-maneobra {
@@ -625,7 +626,7 @@ body.modo-movimento.navegando #mapa { height: clamp(340px, 50vh, 460px); }
   .acoes { width: 100%; justify-content: flex-start; gap: 6px; }
   #btnAtualizar { flex: 1; }
   #mapa { height: clamp(300px, 45vh, 420px); }
-  .nav-painel { top: 10px; left: 10px; right: 10px; padding: 11px 12px; }
+  .nav-painel { margin-bottom: 10px; padding: 11px 12px; }
   .nav-cabecalho { gap: 9px; }
   .nav-maneobra { width: 44px; height: 44px; flex-basis: 44px; font-size: 27px; }
   .nav-instrucao { font-size: 17px; }
