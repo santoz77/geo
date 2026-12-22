@@ -31,6 +31,17 @@
 
   <div class="aviso-saude" id="avisoSaude" role="status" hidden></div>
 
+  <div class="banner-ignicao" id="bannerIgnicao" role="alertdialog" aria-live="assertive" hidden>
+    <div class="banner-ignicao-corpo">
+      <div class="banner-ignicao-titulo">⚠ VEÍCULO LIGADO</div>
+      <div class="banner-ignicao-texto" id="bannerIgnicaoTexto"></div>
+    </div>
+    <div class="banner-ignicao-acoes">
+      <button id="btnBannerVerMapa" type="button">Ver no mapa</button>
+      <button id="btnBannerFechar" type="button">Dispensar</button>
+    </div>
+  </div>
+
   <div class="link-cantoneira" id="linkBanner" hidden>
     <div class="link-popover" id="linkPopover" hidden>
       <div class="rotulo" id="linkRotulo">Link para o celular</div>
@@ -105,6 +116,12 @@
           </div>
         </div>
         <label class="check"><input type="checkbox" id="alertas" checked> Alertas sonoros e notificações</label>
+        <div class="caixa-alerta-ignicao">
+          <label class="check"><input type="checkbox" id="alertaIgnicao" checked>
+            <span><strong>Alerta forte de veículo ligado</strong><br>
+            <small>Som insistente, vibração e notificação em destaque quando a ignição ligar</small></span>
+          </label>
+        </div>
         <label class="check"><input type="checkbox" id="mostrarRota" checked> Mostrar rota do celular até o veículo</label>
         <label class="check"><input type="checkbox" id="sincronizar" checked> Sincronizar veículos entre PC e celular</label>
         <label class="check"><input type="checkbox" id="agruparAntigos" checked> Agrupar pontos antigos no mapa</label>
@@ -338,7 +355,7 @@
     var migrarIntervalo = !cfgSalvo.intervalo60;
     if (migrarIntervalo) { cfgSalvo.intervalo = 60000; cfgSalvo.intervalo60 = true; }
     var cfg = Object.assign({
-      intervalo: 60000, alertas: true, mostrarRota: true, enviarLocalizacao: false, estiloMapa: 'claro',
+      intervalo: 60000, alertas: true, alertaIgnicao: true, mostrarRota: true, enviarLocalizacao: false, estiloMapa: 'claro',
       sincronizar: true, agruparAntigos: true, ocultarPessoais: false, notificacoesPush: false
     }, cfgSalvo);
     cfg.intervalo = Math.max(20000, Number(cfg.intervalo) || 20000);
@@ -1201,13 +1218,57 @@
         o.start(); o.stop(ctx.currentTime + 0.36);
       } catch (e) { }
     }
-    function notificar(texto, titulo) {
+    function notificar(texto, titulo, forte) {
       try {
         if ('Notification' in window && Notification.permission === 'granted') {
-          new Notification(titulo || 'GeoBusca — movimento detectado', { body: texto });
+          var opcoes = { body: texto };
+          if (forte) {
+            opcoes.tag = 'geobusca-ignicao';
+            opcoes.renotify = true;
+            opcoes.requireInteraction = true;
+            opcoes.vibrate = [400, 150, 400, 150, 700];
+          }
+          new Notification(titulo || 'GeoBusca — movimento detectado', opcoes);
         }
       } catch (e) { }
     }
+    // Alerta forte: sirene de 4 pulsos em dois tons, mais alta e longa que o beep comum.
+    var ctxAlertaForte = null;
+    function alertaForteSom() {
+      try {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!ctxAlertaForte) ctxAlertaForte = new Ctx();
+        if (ctxAlertaForte.state === 'suspended') ctxAlertaForte.resume();
+        var ctx = ctxAlertaForte, t0 = ctx.currentTime + 0.02;
+        for (var i = 0; i < 4; i++) {
+          var t = t0 + i * 0.55;
+          [880, 1174].forEach(function (freq, j) {
+            var o = ctx.createOscillator(), g = ctx.createGain();
+            o.connect(g); g.connect(ctx.destination);
+            o.type = 'sawtooth'; o.frequency.value = freq;
+            var ini = t + j * 0.24;
+            g.gain.setValueAtTime(0.0001, ini);
+            g.gain.exponentialRampToValueAtTime(0.32, ini + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, ini + 0.22);
+            o.start(ini); o.stop(ini + 0.23);
+          });
+        }
+      } catch (e) { }
+    }
+    function vibrarForte() {
+      try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 700]); } catch (e) { }
+    }
+    var bannerIgnicaoTimer = null;
+    function mostrarBannerIgnicao(c, pos, texto) {
+      var banner = $('bannerIgnicao');
+      $('bannerIgnicaoTexto').textContent = texto || ('Placa ' + (c.placa || '—') + '. ' + (pos.endereco || ''));
+      banner.dataset.caso = c.id || '';
+      banner.hidden = false;
+      if (bannerIgnicaoTimer) clearTimeout(bannerIgnicaoTimer);
+      bannerIgnicaoTimer = setTimeout(function () { banner.hidden = true; }, 60000);
+    }
+    var ultimoAlertaForteChave = '';
     function dispararAlerta(c, pos, ant, dist) {
       var maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(pos.lat + ',' + pos.lng);
       var textoSimples = 'Placa ' + (c.placa || '—') + ' mudou de posição. ' + pos.endereco + ' (' + maps + ')';
@@ -1218,7 +1279,18 @@
       var maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(pos.lat + ',' + pos.lng);
       var titulo = ligou ? 'Veículo LIGADO' : 'Veículo DESLIGADO';
       var textoSimples = titulo + ' — Placa ' + (c.placa || '—') + '. ' + pos.endereco + ' (' + maps + ')';
-      if (cfg.alertas) { beep(); notificar(textoSimples, 'GeoBusca — ' + titulo); }
+      if (ligou && cfg.alertaIgnicao) {
+        var chave = (c.id || '') + '|' + (pos.eventDate || '') + '|' + (pos.linkMs || '');
+        if (chave !== ultimoAlertaForteChave) {
+          ultimoAlertaForteChave = chave;
+          alertaForteSom();
+          vibrarForte();
+          notificar(textoSimples, 'GeoBusca — ' + titulo, true);
+          mostrarBannerIgnicao(c, pos, textoSimples);
+        }
+      } else if (cfg.alertas) {
+        beep(); notificar(textoSimples, 'GeoBusca — ' + titulo);
+      }
     }
 
     // Guarda a data real do link original quando aparece uma posição mais nova que a conhecida.
@@ -2549,6 +2621,10 @@
       cfg.intervalo = Math.max(20000, Number($('intervalo').value) || 20000);
       $('intervalo').value = String(cfg.intervalo);
       cfg.alertas = $('alertas').checked;
+      cfg.alertaIgnicao = $('alertaIgnicao').checked;
+      if (cfg.alertaIgnicao && 'Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(function () { });
+      }
       var rotaAntes = cfg.mostrarRota;
       cfg.mostrarRota = $('mostrarRota').checked;
       cfg.enviarLocalizacao = $('enviarLocalizacao').checked;
@@ -2728,6 +2804,17 @@
       }
     });
     $('btnAtualizar').onclick = function () { var c = casoAtual(); if (c) consultar(c, true); };
+    $('btnBannerFechar').onclick = function () { $('bannerIgnicao').hidden = true; };
+    $('btnBannerVerMapa').onclick = function () {
+      var id = $('bannerIgnicao').dataset.caso;
+      $('bannerIgnicao').hidden = true;
+      if (id) {
+        var c = casos.find(function (x) { return x.id === id; });
+        if (c && c.id !== atualId) { atualId = c.id; renderTudo(); }
+      }
+      var mapaEl = $('mapa');
+      if (mapaEl && mapaEl.scrollIntoView) mapaEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
     $('btnAtualizarMovimento').onclick = function () { var c = casoAtual(); if (c) consultar(c, true); };
     $('btnForcarSAT').onclick = function () {
       var c = casoAtual();
@@ -2881,6 +2968,7 @@
     // ------- init -------
     $('intervalo').value = String(cfg.intervalo);
     $('alertas').checked = !!cfg.alertas;
+    $('alertaIgnicao').checked = cfg.alertaIgnicao !== false;
     $('mostrarRota').checked = cfg.mostrarRota !== false;
     $('enviarLocalizacao').checked = !!cfg.enviarLocalizacao;
     $('sincronizar').checked = cfg.sincronizar !== false && !modoPublico;

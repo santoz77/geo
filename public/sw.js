@@ -1,6 +1,6 @@
 /* Service worker do painel GeoBusca: guarda só o "casco" do aplicativo.
    Nunca guarda respostas de /api, mapas externos nem rotas (dados mudam toda hora). */
-var CACHE = 'geobusca-shell-online-v18';
+var CACHE = 'geobusca-shell-online-v19';
 var SHELL = [
   '/',
   '/index.html',
@@ -67,11 +67,15 @@ self.addEventListener('push', function (event) {
         var titulo = (d && d.titulo) || 'GeoBusca';
         var corpo = (d && d.corpo) || 'Houve uma atualização em um veículo monitorado.';
         var url = (d && d.url) || '/';
+        var forte = !!(d && d.forte);
         return self.registration.showNotification(titulo, {
           body: corpo,
           icon: '/icon-192.png',
           badge: '/icon-192.png',
-          tag: 'geobusca-atualizacao',
+          tag: forte ? 'geobusca-ignicao' : 'geobusca-atualizacao',
+          renotify: forte,
+          requireInteraction: forte,
+          vibrate: forte ? [400, 150, 400, 150, 700] : undefined,
           data: { url: url }
         });
       })
