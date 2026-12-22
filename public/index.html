@@ -189,6 +189,7 @@
             <div class="eyebrow">Veículo selecionado</div>
             <h2 id="tituloCaso"></h2>
             <div class="sub" id="subtituloCaso"></div>
+            <div class="codigo-acesso" id="codigoAcesso" hidden></div>
           </div>
           <div class="acoes">
             <span class="badge" id="badgeStatus"></span>
@@ -2229,6 +2230,7 @@
       function det(k, v, grande) { return '<div class="det"><div class="k">' + k + '</div><div class="v' + (grande ? ' grande' : '') + '">' + esc(v || '—') + '</div></div>'; }
       var html = '';
       html += det('Placa', c.placa, true);
+      html += det('Código de acesso', c.code, true);
       html += det('Operação', c.operacao);
       html += det('Marca / Modelo', c.modelo);
       html += det('Cor', c.cor);
@@ -2363,9 +2365,14 @@
       var wb = $('btnWhatsapp');
       if (wb) wb.hidden = !c || !pessoaisVisiveis();
       if (ml) ml.hidden = !modoMovimento || !c;
-      if (!c) { fecharModalWhats(); limparRota(); $('rotaBadge').hidden = true; renderLista(); renderStatus(); return; }
+      if (!c) { fecharModalWhats(); limparRota(); $('rotaBadge').hidden = true; $('codigoAcesso').hidden = true; renderLista(); renderStatus(); return; }
       $('tituloCaso').textContent = (c.placa || 'Veículo') + (c.cor ? ' · ' + c.cor : '');
       $('subtituloCaso').textContent = [c.operacao, c.modelo, c.tipoEvento, c.tipoOcorrencia].filter(Boolean).join(' · ');
+      var ca = $('codigoAcesso');
+      if (ca) {
+        ca.hidden = !c.code;
+        if (c.code) ca.innerHTML = 'Código de acesso: <b>' + esc(c.code) + '</b>';
+      }
       renderDetalhes(c);
       renderHistorico(c);
       $('infoHistoricoSAT').textContent = c.historicoSAT
