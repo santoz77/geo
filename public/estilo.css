@@ -112,6 +112,34 @@ a:hover { text-decoration: underline; }
 .section-divider { border-top: 1px solid var(--border); margin-top: 15px; padding-top: 14px; }
 .section-divider h3 { margin: 0 0 8px; font-size: 13px; font-weight: 700; }
 
+/* Botãozinho de expandir/recolher em todas as abas de informação */
+.head-acoes, .hist-titulo, .section-divider-head {
+  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+}
+.recolher-btn {
+  flex: 0 0 auto; width: 26px; height: 26px; padding: 0;
+  display: grid; place-items: center;
+  border-radius: 8px; border: 1px solid var(--border-strong);
+  background: rgba(47,125,255,.10); color: var(--accent-2);
+  font-size: 16px; font-weight: 800; line-height: 1;
+}
+.recolher-btn:hover { background: rgba(47,125,255,.22); border-color: var(--accent); color: #fff; }
+.recolher-linha {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 11px; border-radius: 10px;
+  border: 1px solid var(--border); background: rgba(47,125,255,.06);
+  color: var(--text); font-size: 12.5px; font-weight: 750;
+}
+.recolher-linha:hover { border-color: var(--border-strong); background: rgba(47,125,255,.12); }
+.recolher-icone { color: var(--accent-2); font-size: 16px; font-weight: 900; }
+[data-secao].recolhido > :not(.card-head):not(.hist-head):not(.section-divider-head):not(.recolher-linha) { display: none !important; }
+[data-secao].recolhido > .card-head,
+[data-secao].recolhido > .hist-head,
+[data-secao].recolhido > .section-divider-head { margin-bottom: 0; }
+[data-secao].recolhido.card { padding: 12px 15px; }
+[data-secao].recolhido.section-divider { margin-top: 10px; padding-top: 10px; }
+.status-stack-corpo { display: grid; gap: 7px; }
+
 /* Formulários */
 label {
   display: block; margin: 10px 0 5px; color: var(--muted);
@@ -631,6 +659,7 @@ body.modo-movimento.navegando #mapa { height: clamp(340px, 50vh, 460px); }
   .ficha-card { max-height: none; }
 }
 @media (max-width: 700px) {
+  .recolher-btn { width: 30px; height: 30px; min-width: 30px; min-height: 30px; }
   .app-header { padding: calc(10px + env(safe-area-inset-top)) 12px 10px; }
   .brand-mark { width: 34px; height: 34px; flex-basis: 34px; border-radius: 10px; font-size: 15px; }
   .brand h1 { font-size: 14px; }

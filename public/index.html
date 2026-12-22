@@ -59,13 +59,14 @@
 
   <main class="layout">
     <aside class="side">
-      <section class="card card-novo">
+      <section class="card card-novo" data-secao="ocorrencia">
         <div class="card-head">
           <div>
             <div class="eyebrow">Entrada</div>
             <h2>Nova ocorrência</h2>
             <p>Cole o texto recebido para começar.</p>
           </div>
+          <button class="recolher-btn" type="button" data-recolher aria-expanded="true" title="Expandir ou recolher">−</button>
         </div>
         <label for="entrada">Texto da ocorrência</label>
         <textarea id="entrada" placeholder="Operação, placa, link, código de acesso..."></textarea>
@@ -78,22 +79,24 @@
         <div class="erro" id="erroImportar"></div>
       </section>
 
-      <section class="card card-casos">
+      <section class="card card-casos" data-secao="veiculos">
         <div class="card-head">
           <div>
             <div class="eyebrow">Monitoramento</div>
             <h2>Veículos</h2>
           </div>
+          <button class="recolher-btn" type="button" data-recolher aria-expanded="true" title="Expandir ou recolher">−</button>
         </div>
         <div class="lista-casos" id="listaCasos"></div>
       </section>
 
-      <section class="card card-config">
+      <section class="card card-config" data-secao="config">
         <div class="card-head">
           <div>
             <div class="eyebrow">Preferências</div>
             <h2>Configurações</h2>
           </div>
+          <button class="recolher-btn" type="button" data-recolher aria-expanded="true" title="Expandir ou recolher">−</button>
         </div>
         <div class="config-grid">
           <div>
@@ -138,13 +141,20 @@
           <div class="saude-conteudo" id="saudeConteudo">Carregando...</div>
           <div class="row"><button id="btnSaudeAtualizar">Atualizar status</button></div>
         </details>
-        <div class="section-divider">
-          <div class="eyebrow">Dispositivo</div>
-          <h3>Localização do celular</h3>
-          <label class="check"><input type="checkbox" id="enviarLocalizacao"> Enviar minha posição ao abrir o painel</label>
-          <div class="row"><button id="btnMinhaPosicao">Enviar minha localização agora</button></div>
-          <div class="erro" id="statusLocalizacao"></div>
-          <p class="hint">Aparece no mapa como “Você (celular)”. É necessário permitir o GPS no navegador.</p>
+        <div class="section-divider" data-secao="dispositivo">
+          <div class="section-divider-head">
+            <div>
+              <div class="eyebrow">Dispositivo</div>
+              <h3>Localização do celular</h3>
+            </div>
+            <button class="recolher-btn" type="button" data-recolher aria-expanded="true" title="Expandir ou recolher">−</button>
+          </div>
+          <div class="section-divider-corpo">
+            <label class="check"><input type="checkbox" id="enviarLocalizacao"> Enviar minha posição ao abrir o painel</label>
+            <div class="row"><button id="btnMinhaPosicao">Enviar minha localização agora</button></div>
+            <div class="erro" id="statusLocalizacao"></div>
+            <p class="hint">Aparece no mapa como “Você (celular)”. É necessário permitir o GPS no navegador.</p>
+          </div>
         </div>
         <p class="aviso">Use apenas com autorização da locadora ou do proprietário do veículo. O código de acesso fica salvo somente neste navegador.</p>
       </section>
@@ -191,13 +201,16 @@
         </div>
 
         <div class="grid">
-          <section class="card map-card">
+          <section class="card map-card" data-secao="mapa">
             <div class="card-head">
               <div>
                 <div class="eyebrow">Mapa</div>
                 <h2>Posição do veículo</h2>
               </div>
-              <span class="header-pill">atualização automática</span>
+              <div class="head-acoes">
+                <span class="header-pill">atualização automática</span>
+                <button class="recolher-btn" type="button" data-recolher aria-expanded="true" title="Expandir ou recolher">−</button>
+              </div>
             </div>
             <div class="nav-painel" id="navPainel" hidden>
               <div class="nav-cabecalho">
@@ -231,12 +244,17 @@
               <strong class="mov-localizacao-endereco" id="movLocalizacaoEndereco">—</strong>
               <span class="mov-localizacao-hora" id="movLocalizacaoHora"></span>
             </div>
-            <div class="status-stack">
-              <div class="ignicao-badge" id="ignicaoBadge">Ignição: —</div>
-              <div class="idade-posicao" id="idadePosicao"></div>
-              <div class="consulta-badge" id="consultaBadge"></div>
-              <div class="verificacao-badge" id="verificacaoBadge">Verificando link original...</div>
-              <div class="rota-badge" id="rotaBadge" hidden></div>
+            <div class="status-stack" data-secao="status">
+              <button class="recolher-linha" type="button" data-recolher aria-expanded="true" title="Expandir ou recolher">
+                <span>Informações do veículo</span><span class="recolher-icone">−</span>
+              </button>
+              <div class="status-stack-corpo">
+                <div class="ignicao-badge" id="ignicaoBadge">Ignição: —</div>
+                <div class="idade-posicao" id="idadePosicao"></div>
+                <div class="consulta-badge" id="consultaBadge"></div>
+                <div class="verificacao-badge" id="verificacaoBadge">Verificando link original...</div>
+                <div class="rota-badge" id="rotaBadge" hidden></div>
+              </div>
             </div>
             <div class="mapa-actions">
               <button id="btnNavegar" class="primary">Navegar até o veículo</button>
@@ -249,22 +267,26 @@
             </div>
           </section>
 
-          <section class="card ficha-card">
+          <section class="card ficha-card" data-secao="ficha">
             <div class="card-head">
               <div>
                 <div class="eyebrow">Cadastro</div>
                 <h2>Ficha do veículo</h2>
               </div>
+              <button class="recolher-btn" type="button" data-recolher aria-expanded="true" title="Expandir ou recolher">−</button>
             </div>
             <div class="detalhes" id="detalhes"></div>
           </section>
         </div>
 
-        <section class="card historico">
+        <section class="card historico" data-secao="historico">
           <div class="hist-head">
-            <div>
-              <div class="eyebrow">Registro</div>
-              <h3>Histórico de posições</h3>
+            <div class="hist-titulo">
+              <div>
+                <div class="eyebrow">Registro</div>
+                <h3>Histórico de posições</h3>
+              </div>
+              <button class="recolher-btn" type="button" data-recolher aria-expanded="true" title="Expandir ou recolher">−</button>
             </div>
             <div class="hist-acoes">
               <button id="btnHistoricoSAT">Buscar histórico SAT</button>
@@ -327,6 +349,7 @@
     var K_CASOS = 'geobusca.casos.v1';
     var K_CFG = 'geobusca.cfg.v1';
     var K_REMOVIDOS = 'geobusca.removidos.v1';
+    var K_SECOES = 'geobusca.secoes.v1';
     var EXEMPLO = [
       'Operação: MOVIDA RAC',
       'Placa: UBA9C95',
@@ -976,6 +999,7 @@
     function iniciarNavegacao() {
       var c = casoAtual();
       if (!c || !c.historico.length) {
+        aplicarSecao('mapa', true, false);
         $('navPainel').hidden = false;
         $('navIcone').textContent = '◎';
         $('navInstrucao').textContent = 'Adicione um veículo antes de navegar.';
@@ -988,6 +1012,7 @@
         $('mostrarRota').checked = true;
         salvarCfg();
       }
+      aplicarSecao('mapa', true, false);
       navegando = true;
       document.body.classList.add('navegando');
       configurarInteracoesNavegacao(true);
@@ -2965,7 +2990,46 @@
     $('btnSaudeAtualizar').onclick = carregarSaude;
     $('saude').addEventListener('toggle', function () { if (this.open) carregarSaude(); });
 
+    // ------- Seções recolhíveis: mantém o painel sempre limpo -------
+    var secoesPadrao = {
+      ocorrencia: casos.length === 0,
+      veiculos: true, config: false, dispositivo: false,
+      mapa: true, status: false, ficha: false, historico: false
+    };
+    var estadoSecoes = carregar(K_SECOES, {}) || {};
+    function aplicarSecao(nome, aberta, salvar) {
+      var sec = document.querySelector('[data-secao="' + nome + '"]');
+      if (!sec) return;
+      sec.classList.toggle('recolhido', !aberta);
+      var btn = sec.querySelector('[data-recolher]');
+      if (btn) {
+        btn.setAttribute('aria-expanded', aberta ? 'true' : 'false');
+        var icone = btn.classList.contains('recolher-linha') ? btn.querySelector('.recolher-icone') : btn;
+        if (icone) icone.textContent = aberta ? '−' : '+';
+      }
+      estadoSecoes[nome] = aberta;
+      if (salvar) { try { localStorage.setItem(K_SECOES, JSON.stringify(estadoSecoes)); } catch (e) { } }
+      if (nome === 'mapa' && aberta && mapa) {
+        setTimeout(function () { try { mapa.invalidateSize(); } catch (e) { } }, 40);
+      }
+    }
+    function initSecoesRecolhiveis() {
+      Object.keys(secoesPadrao).forEach(function (nome) {
+        var salvo = Object.prototype.hasOwnProperty.call(estadoSecoes, nome)
+          ? !!estadoSecoes[nome] : secoesPadrao[nome];
+        // O mapa abre sempre expandido para o Leaflet calcular o tamanho corretamente.
+        aplicarSecao(nome, nome === 'mapa' ? true : salvo, false);
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('[data-recolher]'), function (btn) {
+        btn.addEventListener('click', function () {
+          var sec = btn.closest('[data-secao]');
+          if (sec) aplicarSecao(sec.getAttribute('data-secao'), sec.classList.contains('recolhido'), true);
+        });
+      });
+    }
+
     // ------- init -------
+    initSecoesRecolhiveis();
     $('intervalo').value = String(cfg.intervalo);
     $('alertas').checked = !!cfg.alertas;
     $('alertaIgnicao').checked = cfg.alertaIgnicao !== false;
