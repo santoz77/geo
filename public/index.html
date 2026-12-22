@@ -1849,8 +1849,9 @@
     function iconeVeiculo(graus) {
       return L.divIcon({
         className: 'meu-marker',
-        html: '<div class="veiculo-marker" style="--rumo:' + graus + 'deg"><span>↑</span></div>',
-        iconSize: [28, 28], iconAnchor: [14, 14]
+        // A cor/imagem vem do CSS (.veiculo-marker background). Não colocamos <span>↑</span> aqui.
+        html: '<div class="veiculo-marker" style="--rumo:' + graus + 'deg"></div>',
+        iconSize: [40, 52], iconAnchor: [20, 26]
       });
     }
     function atualizarIconeVeiculo(historico) {
