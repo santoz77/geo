@@ -2928,7 +2928,37 @@
       c.proximaConsulta = 0;
       consultar(c, true);
     };
-    $('btnWhatsapp').onclick = abrirModalWhats;
+    $('btnWhatsapp').onclick = function () {
+      var c = casoAtual();
+      if (!c || !pessoaisVisiveis()) return;
+      var s = c.sat || {}, p = s.pessoa || {};
+      var nome = (p.nome || '').trim();
+      var contrato = (s.contrato || '').trim();
+      var placa = (c.placa || '').trim();
+      if (!nome && !contrato && !placa) return;
+      // Monta mensagem de WhatsApp
+      var texto = [
+        'Bom dia, Sr(a) ' + (nome || '') + ' .',
+        '',
+        'Sou representante da Movida e estou entrando em contato referente ao não pagamento do aluguel do veículo de placa *' + placa + '*, contrato *' + contrato + '*.',
+        '',
+        'Informamos que, devido à inadimplência, o referido contrato foi *encerrado definitivamente*.',
+        '',
+        'Esclarecemos que um eventual pagamento neste momento *não renova, não prorroga e não reabre o contrato*, servindo apenas para quitação dos débitos pendentes.',
+        '',
+        'Diante do encerramento, o veículo deve ser *obrigatoriamente devolvido/entregue de forma imediata* em uma de nossas lojas.',
+        '',
+        'Caso a devolução voluntária não ocorra, informamos que uma *equipe de recuperação já está a caminho* para realizar a retomada do veículo.',
+        '',
+        'Aguardamos seu retorno urgente para alinharmos a entrega.',
+        '',
+        'Atenciosamente,',
+        'Equipe Movida'
+      ].join('%0A');
+      var fone = telefoneWhats(p.celular || p.telefone || '');
+      var url = 'https://wa.me/' + (fone ? fone : '') + '?text=' + texto;
+      window.open(url, '_blank', 'noopener');
+    };
     $('whatsFechar').onclick = fecharModalWhats;
     $('whatsCancelar').onclick = fecharModalWhats;
     $('whatsAbrir').onclick = abrirWhatsapp;
