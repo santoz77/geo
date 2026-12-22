@@ -562,7 +562,8 @@
               if (!vistos[k]) { vistos[k] = true; atual.historico.push(p); }
             });
             atual.historico = atual.historico.filter(pontoValido);
-            atual.historico.sort(function (a, b) { return (Number(a.ts) || msSAT(a.eventDate)) - (Number(b.ts) || msSAT(b.eventDate)); });
+            // Ordena sempre pelo tempo real do evento (linkMs), nunca por ts de consulta.
+            atual.historico.sort(function (a, b) { return msPosicao(a) - msPosicao(b); });
             if (atual.historico.length > 400) atual.historico = atual.historico.slice(-400);
             atual.historicoLimpoEm = limpoEm;
             // A revisão do servidor vale mais que o relógio do dispositivo; pontos novos entram na união.
@@ -1144,7 +1145,9 @@
         if (ms > linkMs) { linkMs = ms; linkAtualizadoEm = d; }
       });
       return {
-        ts: tsAquisicao || Date.now(),
+        // Nunca usar a hora da consulta como ts: um ponto atrasado do link
+        // pareceria mais novo que eventos oficiais e travaria o mapa no passado.
+        ts: tsAquisicao || linkMs || Date.now(),
         linkAtualizadoEm: linkAtualizadoEm,
         linkMs: linkMs,
         fonte: tsAquisicao ? 'SAT' : 'tempo-real',
@@ -1371,8 +1374,14 @@
       return Number(p.linkMs) || msSAT(p.eventDate || p.receivingDate) || 0;
     }
     function ordenarHistorico(c) {
-      var agora = Date.now();
-      c.historico = (c.historico || []).filter(function (p) { return p && !pontoInvalido(p, agora); });
+      var agora = Date.now(), vistos = {};
+      c.historico = (c.historico || []).filter(function (p) {
+        if (!p || pontoInvalido(p, agora)) return false;
+        var k = chavePosicao(p);
+        if (vistos[k]) return false;
+        vistos[k] = true;
+        return true;
+      });
       c.historico.sort(function (a, b) { return msPosicao(a) - msPosicao(b); });
       if (c.historico.length > 400) c.historico.splice(0, c.historico.length - 400);
     }
@@ -1384,8 +1393,10 @@
       var antesMs = msPosicao(ant);
       // Exemplo real: o link devolveu 15:27 (20 km/h, ligado) enquanto a SAT já
       // tinha 15:32 (parado, desligado, Rua Coronel Belisário). O mais novo ganha.
-      var maisNovo = !ant || !agoraMs || !antesMs || agoraMs >= antesMs;
-      var mudou = maisNovo && (!ant || ant.lat !== pos.lat || ant.lng !== pos.lng || ant.eventDate !== pos.eventDate);
+      // So aceita evento estritamente mais novo pelo tempo real da SAT;
+      // igualdade significa o mesmo evento vindo do link e do historico oficial.
+      var maisNovo = !ant || !agoraMs || !antesMs || agoraMs > antesMs;
+      var mudou = maisNovo && (!ant || ant.lat !== pos.lat || ant.lng !== pos.lng);
       var agoraConsulta = Date.now();
       registrarAtualizacaoLink(c, pos, agoraConsulta);
       c.status = 'ok';
@@ -1708,7 +1719,10 @@
 
     // Histórico oficial da SAT: eventos de posição gravados pelo próprio rastreador.
     function chavePosicao(p) {
-      return [p.eventDate || '', Number(p.lat).toFixed(6), Number(p.lng).toFixed(6)].join('|');
+      // O mesmo evento pode vir do link com "+00:00" no eventDate e do historico
+      // oficial sem o sufixo; a chave usa o instante real + coordenadas.
+      var ms = msPosicao(p) || msSAT(p.eventDate || '');
+      return [ms, Number(p.lat).toFixed(5), Number(p.lng).toFixed(5)].join('|');
     }
     function pontoValido(p) {
       if (!p) return false;
@@ -2186,6 +2200,14 @@
       document.body.classList.toggle('modo-movimento', modoMovimento);
       $('painelMovimento').hidden = !modoMovimento;
       atualizarRotuloMovimento();
+      if (modoMovimento) {
+        // O mapa nunca pode ficar recolhido ou com o tamanho antigo ao entrar no modo moto.
+        aplicarSecao('mapa', true, false);
+        if (mapa) {
+          mapa._seguirVeiculo = true;
+          atualizarBotaoSeguir();
+        }
+      }
       try { localStorage.setItem('geobusca.movimento.v1', modoMovimento ? '1' : '0'); } catch (e) { }
       // Entrando no modo moto, seleciona o veículo mais urgente e já agenda a conferência de 20 s.
       if (modoMovimento && casos.length) {
