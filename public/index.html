@@ -2987,7 +2987,8 @@
       if (!mapa) return;
       mapa._seguirVeiculo = mapa._seguirVeiculo === false;
       atualizarBotaoSeguir();
-      limparRota(); // esconde a linha verde ao mudar de seguir/nao seguir
+      limparRota(); // esconde a linha verde do mapa
+      $('rotaBadge').hidden = true; // esconde o badge de rota
       if (mapa._seguirVeiculo && rotaLinha) centrarNoVeiculo(16);
     };
     $('btnNavegar').onclick = function () { if (navegando) pararNavegacao(); else iniciarNavegacao(); };
