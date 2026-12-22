@@ -138,6 +138,8 @@ a:hover { text-decoration: underline; }
 [data-secao].recolhido > .section-divider-head { margin-bottom: 0; }
 [data-secao].recolhido.card { padding: 12px 15px; }
 [data-secao].recolhido.section-divider { margin-top: 10px; padding-top: 10px; }
+[data-secao="historico"].recolhido > .hist-head .hist-acoes,
+[data-secao="historico"].recolhido > .hist-head .hist-info { display: none !important; }
 .status-stack-corpo { display: grid; gap: 7px; }
 
 /* Formulários */

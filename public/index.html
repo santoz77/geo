@@ -349,7 +349,7 @@
     var K_CASOS = 'geobusca.casos.v1';
     var K_CFG = 'geobusca.cfg.v1';
     var K_REMOVIDOS = 'geobusca.removidos.v1';
-    var K_SECOES = 'geobusca.secoes.v1';
+    var K_SECOES = 'geobusca.secoes.v2';
     var EXEMPLO = [
       'Operação: MOVIDA RAC',
       'Placa: UBA9C95',
@@ -2991,9 +2991,12 @@
     $('saude').addEventListener('toggle', function () { if (this.open) carregarSaude(); });
 
     // ------- Seções recolhíveis: mantém o painel sempre limpo -------
+    // Tudo fechado por padrão: só aparece quando a pessoa clica no botão +.
+    // O mapa permanece aberto (é a visão principal) e "Nova ocorrência" abre
+    // apenas quando não há nenhum veículo para mostrar.
     var secoesPadrao = {
       ocorrencia: casos.length === 0,
-      veiculos: true, config: false, dispositivo: false,
+      veiculos: false, config: false, dispositivo: false,
       mapa: true, status: false, ficha: false, historico: false
     };
     var estadoSecoes = carregar(K_SECOES, {}) || {};
