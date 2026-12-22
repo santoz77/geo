@@ -2981,11 +2981,13 @@
       mapa._seguirVeiculo = true;
       atualizarBotaoSeguir();
       centrarNoVeiculo(17);
+      limparRota(); // esconde a linha verde ao tocar na rota
     };
     $('btnSeguir').onclick = function () {
       if (!mapa) return;
       mapa._seguirVeiculo = mapa._seguirVeiculo === false;
       atualizarBotaoSeguir();
+      limparRota(); // esconde a linha verde ao mudar de seguir/nao seguir
       if (mapa._seguirVeiculo && rotaLinha) centrarNoVeiculo(16);
     };
     $('btnNavegar').onclick = function () { if (navegando) pararNavegacao(); else iniciarNavegacao(); };
