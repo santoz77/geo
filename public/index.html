@@ -2942,7 +2942,7 @@
     };
     $('btnFecharLink').onclick = function () { $('linkPopover').hidden = true; };
     $('btnMinhaPosicao').onclick = function () { enviarMinhaLocalizacao(false); };
-    ['intervalo', 'alertas', 'mostrarRota', 'estiloMapa', 'enviarLocalizacao',
+    ['intervalo', 'alertas', 'alertaIgnicao', 'mostrarRota', 'estiloMapa', 'enviarLocalizacao',
       'sincronizar', 'agruparAntigos', 'ocultarPessoais', 'notificacoesPush'].forEach(function (id) {
       $(id).addEventListener('change', aplicarConfig);
     });
