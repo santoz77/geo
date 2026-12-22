@@ -467,6 +467,7 @@
     function salvarCasosLocal() {
       casos.forEach(function (c) {
         if (!c.historico) c.historico = [];
+        sanitizarCaso(c);
         if (c.historico.length > 400) c.historico = c.historico.slice(-400);
         if (!Number(c.modificadoEm)) c.modificadoEm = Number(c.ultimaConsulta) || Date.now();
         if (!Number(c.historicoLimpoEm)) c.historicoLimpoEm = 0;
@@ -532,13 +533,14 @@
               }
             });
             var guardadoServidor = Number(r.ultimaAtualizacaoLinkMs) || 0;
-            if (melhorMsServidor > 0 && (!guardadoServidor || guardadoServidor > Date.now() + 5 * 60000 ||
+            if (melhorMsServidor > 0 && (!guardadoServidor || guardadoServidor > Date.now() + FUTURO_TOL_MS ||
               Math.abs(guardadoServidor - melhorMsServidor) > 5 * 60000)) {
               r.ultimaAtualizacaoLinkMs = melhorMsServidor;
               r.ultimaAtualizacaoLink = melhorDataServidor;
             }
             var limpoEm = Math.max(Number(r.historicoLimpoEm) || 0, atual ? Number(atual.historicoLimpoEm) || 0 : 0);
             function pontoValido(p) {
+              if (!p || pontoFuturo(p)) return false;
               var ts = Number(p.ts);
               if (!ts && p.eventDate) ts = msSAT(p.eventDate);
               return !limpoEm || ts >= limpoEm;
@@ -744,6 +746,30 @@
       }
       var ms = new Date(s).getTime();
       return isFinite(ms) ? ms : 0;
+    }
+    // Pontos com data mais de 2 min no futuro (relogio adiantado ou dado de teste)
+    // nao podem ficar no topo do historico e bloquear posicoes reais da SAT.
+    var FUTURO_TOL_MS = 2 * 60 * 1000;
+    function pontoFuturo(p, agora) {
+      if (!p) return false;
+      var limite = (agora || Date.now()) + FUTURO_TOL_MS;
+      var cand = [Number(p.ts), Number(p.linkMs), msSAT(p.linkAtualizadoEm), msSAT(p.eventDate), msSAT(p.receivingDate)];
+      for (var i = 0; i < cand.length; i++) if (cand[i] > limite) return true;
+      return false;
+    }
+    function sanitizarCaso(c) {
+      if (!c) return false;
+      var antes = (c.historico || []).length, agora = Date.now(), limite = agora + FUTURO_TOL_MS;
+      c.historico = (c.historico || []).filter(function (p) { return p && !pontoFuturo(p, agora); });
+      ['ultimaConsulta', 'ultimaConsultaComNovidade', 'ultimaAtualizacaoLinkMs', 'modificadoEm', 'ultimaAtividadeEm'].forEach(function (k) {
+        if (Number(c[k]) > limite) c[k] = agora;
+      });
+      return c.historico.length !== antes;
+    }
+    function sanitizarCasos() {
+      var mudou = false;
+      casos.forEach(function (c) { if (sanitizarCaso(c)) mudou = true; });
+      return mudou;
     }
     function formatarData(s) {
       if (!s) return '—';
@@ -1337,11 +1363,14 @@
       return Number(p.linkMs) || msSAT(p.eventDate || p.receivingDate) || 0;
     }
     function ordenarHistorico(c) {
+      var agora = Date.now();
+      c.historico = (c.historico || []).filter(function (p) { return p && !pontoFuturo(p, agora); });
       c.historico.sort(function (a, b) { return msPosicao(a) - msPosicao(b); });
       if (c.historico.length > 400) c.historico.splice(0, c.historico.length - 400);
     }
 
     function aplicarPosicao(c, pos, dadosBrutos, origem, forcar) {
+      sanitizarCaso(c);
       var ant = c.historico[c.historico.length - 1] || null;
       var agoraMs = msPosicao(pos);
       var antesMs = msPosicao(ant);
@@ -1682,6 +1711,7 @@
       if (!c || !c.imei || historicosEmAndamento[c.id]) return;
       if (!forcar && c.ultimoHistoricoSAT && Date.now() - c.ultimoHistoricoSAT < 300000) return;
       historicosEmAndamento[c.id] = true;
+      c.ultimoHistTentativa = Date.now();
       var info = $('infoHistoricoSAT');
       if (c.id === atualId) info.textContent = 'Buscando eventos de posição no histórico da SAT...';
       var urlHistorico = '/api/historico?imei=' + encodeURIComponent(c.imei) + (forcar ? '&forcar=1' : '');
@@ -1703,7 +1733,7 @@
           lista.forEach(function (p) {
             var quando = msSAT(p.eventDate || p.receivingDate) || Date.now();
             var item = extrairPosicao(p, quando);
-            if (!item) return;
+            if (!item || pontoFuturo(item)) return;
             var ch = chavePosicao(item);
             if (existentes[ch]) return;
             existentes[ch] = true;
@@ -2708,6 +2738,13 @@
         ultimaCargaCelular = agora;
         carregarLocalizacaoCelular();
       }
+      // No modo moto, confere também o histórico oficial da SAT a cada 60 s:
+      // o link de tempo real pode atrasar alguns minutos em relação aos eventos da IMEI.
+      if (modoMovimento) {
+        casos.forEach(function (c) {
+          if (c.imei && agora - (c.ultimoHistTentativa || 0) > 60000) carregarHistoricoSAT(c, true);
+        });
+      }
       renderStatus();
       if (cfg.mostrarRota && posicaoCelular && agora - rotaCache.hora > 90000) atualizarRota(false);
     }
@@ -3054,6 +3091,7 @@
     initMapa();
     try { definirModoMovimento(localStorage.getItem('geobusca.movimento.v1') === '1'); }
     catch (e) { definirModoMovimento(false); }
+    if (sanitizarCasos()) salvarCasos();
     limparCasosAntigos();
     renderTudo();
     setInterval(limparCasosAntigos, 5 * 60 * 1000);
