@@ -12,6 +12,7 @@ const { ler, salvar, acesso, DIR } = require('./lib/store');
 const auth = require('./lib/auth');
 const sat = require('./lib/sat');
 const sync = require('./lib/sync');
+const limpeza = require('./lib/limpeza');
 const push = require('./lib/push');
 const ngrok = require('./lib/ngrok');
 
@@ -101,7 +102,8 @@ app.get('/api/saude', async (req, res) => {
     tunel: await estadoTunel(),
     cachePosicaoSeg: 60,
     cacheArquivos: sat.arquivosCache(),
-    versao: 'online-v1',
+    limpezaAutomaticaHoras: 12,
+    versao: 'online-v2',
   });
 });
 
@@ -112,6 +114,7 @@ app.get('/api/acesso', (req, res) => {
 
 // ---- Casos / sincronização ----
 app.get('/api/casos', (req, res) => {
+  limpeza.executar();
   estatisticas.sincronizacoes++;
   estatisticas.ultimaSincronizacao = Date.now();
   const casos = (ler('casos-compartilhados.json', []) || []).map(sync.garantirCampos);
@@ -124,9 +127,11 @@ app.post('/api/casos', (req, res) => {
   const readd = Array.isArray(d.readd) ? d.readd.map(String) : [];
   const unidos = sync.mesclar(casos, removidos, readd);
   if (!unidos) return erro(res, 503, 'Sincronização em andamento.');
+  limpeza.executar();
   estatisticas.sincronizacoes++;
   estatisticas.ultimaSincronizacao = Date.now();
-  res.json({ ok: true, casos: unidos.casos, removidos: unidos.removidos });
+  const atuais = (ler('casos-compartilhados.json', []) || []).map(sync.garantirCampos);
+  res.json({ ok: true, casos: atuais, removidos: sync.listaRemovidos(sync.lerRemovidos()) });
 });
 
 // ---- SAT ----
@@ -270,6 +275,8 @@ app.use((err, req, res, next) => {
 
 const servidor = app.listen(PORTA, '0.0.0.0', () => {
   console.log(`GeoBusca Online ouvindo em 0.0.0.0:${PORTA} (dados em ${DIR})`);
+  limpeza.executar();
+  setInterval(() => limpeza.executar(), 5 * 60 * 1000).unref();
   ngrok.iniciar();
   push.iniciarMonitor();
 });

@@ -168,6 +168,7 @@
             <span class="contador" id="contador"></span>
             <button id="btnAtualizar" class="primary">Atualizar agora</button>
             <button id="btnForcarSAT" title="Ignora o cache e consulta a SAT novamente">Forçar SAT</button>
+            <button id="btnWhatsapp" class="whatsapp-btn" title="Montar e enviar a mensagem no WhatsApp">WhatsApp</button>
             <button id="btnRemover" class="danger">Remover</button>
           </div>
         </div>
@@ -184,15 +185,25 @@
             <div class="map-wrap">
               <div id="mapa"></div>
               <div class="nav-painel" id="navPainel" hidden>
-                <div class="nav-instrucao" id="navInstrucao">Preparando navegação...</div>
-                <div class="nav-distancia" id="navDistancia"></div>
-                <div class="nav-rua" id="navRua"></div>
-                <div class="nav-restante" id="navRestante"></div>
+                <div class="nav-cabecalho">
+                  <div class="nav-maneobra" id="navIcone" aria-hidden="true">↑</div>
+                  <div class="nav-texto">
+                    <div class="nav-instrucao" id="navInstrucao">Preparando navegação...</div>
+                    <div class="nav-rua" id="navRua"></div>
+                  </div>
+                  <div class="nav-distancia" id="navDistancia"></div>
+                </div>
+                <div class="nav-status">
+                  <span id="navRestante"></span>
+                  <span id="navGps"></span>
+                </div>
                 <div class="nav-acoes">
-                  <button id="navGoogle" class="primary">Abrir no Google Maps</button>
-                  <button id="navVoz">Voz ligada</button>
-                  <button id="navCentralizar">Centralizar</button>
-                  <button id="navFechar">Sair</button>
+                  <button id="navGoogle" class="nav-google" type="button">Abrir no Google Maps (navegação completa)</button>
+                  <div class="nav-acoes-sec">
+                    <button id="navVoz" type="button">Voz ligada</button>
+                    <button id="navCentralizar" type="button">Centralizar</button>
+                    <button id="navFechar" type="button">Sair</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -210,6 +221,7 @@
             </div>
             <div class="mapa-actions">
               <button id="btnNavegar" class="primary">Navegar até o veículo</button>
+              <button id="btnNavegarGoogle" class="nav-direct">Navegar no Google Maps</button>
               <button id="btnGoogle">Abrir no Google Maps</button>
               <button id="btnRotaGoogle">Abrir rota no mapa</button>
               <button id="btnSeguir" hidden>Seguir veículo</button>
@@ -262,6 +274,31 @@
   <footer class="app-footer">GeoBusca · criado por <strong>Santoz Tec Soluções</strong></footer>
 
   <button class="fab" id="btnNovoCarro">Novo carro</button>
+
+  <div class="whats-modal" id="whatsModal" hidden role="dialog" aria-modal="true" aria-labelledby="whatsTitulo">
+    <div class="whats-card">
+      <div class="whats-topo">
+        <div>
+          <div class="eyebrow">WhatsApp</div>
+          <h3 id="whatsTitulo">Mensagem para o locatário</h3>
+        </div>
+        <button id="whatsFechar" type="button" title="Fechar">×</button>
+      </div>
+      <div class="whats-campos">
+        <label for="whatsNome">Nome<input id="whatsNome" type="text" placeholder="Nome do cliente"></label>
+        <label for="whatsContrato">Número do contrato<input id="whatsContrato" type="text" placeholder="Número do contrato"></label>
+        <label for="whatsPlaca">Placa do veículo<input id="whatsPlaca" type="text" placeholder="Placa do veículo"></label>
+        <label for="whatsTelefone">Telefone / WhatsApp<input id="whatsTelefone" type="tel" placeholder="Ex.: 99 98507-8477"></label>
+      </div>
+      <label class="whats-preview-label" for="whatsTexto">Mensagem pronta — você pode conferir ou editar antes de enviar</label>
+      <textarea id="whatsTexto" class="whats-texto" spellcheck="false"></textarea>
+      <div class="whats-acoes">
+        <button id="whatsAbrir" class="whats-enviar" type="button">Abrir no WhatsApp</button>
+        <button id="whatsCopiar" type="button">Copiar mensagem</button>
+        <button id="whatsCancelar" type="button">Cancelar</button>
+      </div>
+    </div>
+  </div>
 
   <script src="vendor/leaflet/leaflet.js"></script>
   <script>
@@ -348,7 +385,9 @@
     var rotaCache = { chave: '', hora: 0, dados: null };
     var rotaEmAndamento = false, rotaPendente = false;
     var navegando = false, navWatchId = null, navVoz = true, navUltimaEtapa = -1, navUltimoAviso = {};
-    var navAvisoTimer = null, ultimaOrigemRotaNav = '';
+    var navAvisoTimer = null, ultimaOrigemRotaNav = '', navStatusTimer = null;
+    var navRotaCtrl = null, navFalhasRota = 0, navBloqueioRotaAte = 0;
+    var navUltimaTentativaRota = 0, navGpsHora = 0, navUltimaPosicao = null;
     var pushSubscription = null, regPush = null;
     var relinkCasoId = null;
     var casosRemovidos = [], readdPendentes = [];
@@ -509,6 +548,41 @@
     }
     function casoAtual() { return casos.filter(function (c) { return c.id === atualId; })[0] || null; }
 
+    // Limpeza automática de 12h no próprio dispositivo: apaga histórico + caso e
+    // marca tombstone para a sincronização não trazer o veículo de volta.
+    var LIMPEZA_12H_MS = 12 * 60 * 60 * 1000;
+    function ultimaAtividadeCaso(c) {
+      if (!c) return 0;
+      var ms = 0;
+      ['ultimaConsultaComNovidade', 'ultimaAtualizacaoLinkMs', 'criadoEm', 'ultimaAtividadeEm'].forEach(function (k) {
+        var v = Number(c[k]) || 0;
+        if (v > ms) ms = v;
+      });
+      (c.historico || []).forEach(function (p) {
+        var v = Number(p && p.ts) || msSAT(p && p.eventDate) || 0;
+        if (v > ms) ms = v;
+      });
+      return ms;
+    }
+    function limparCasosAntigos() {
+      var agora = Date.now(), limite = agora - LIMPEZA_12H_MS, removidos = 0;
+      casos = casos.filter(function (c) {
+        var atividade = ultimaAtividadeCaso(c);
+        // Sem data confiável, preserva o caso para não perder dado recém-chegado.
+        if (!atividade || atividade >= limite) return true;
+        marcarRemocaoLocal(c.id);
+        removidos++;
+        return false;
+      });
+      if (removidos) {
+        if (atualId && !casos.some(function (c) { return c.id === atualId; }))
+          atualId = casos.length ? casos[0].id : null;
+        salvarCasos();
+        renderTudo();
+      }
+      return removidos;
+    }
+
     function parseMensagem(texto) {
       var t = String(texto || '').replace(/\r/g, '').replace(/\u00a0/g, ' ');
       function campo(nomes) {
@@ -579,6 +653,8 @@
       });
       c.linkInativo = false;
       c.linkInativoEm = 0;
+      // Reimportar abre uma nova janela de 12h mesmo que o link ainda não tenha dado posição nova.
+      c.criadoEm = Date.now();
       return c;
     }
 
@@ -655,43 +731,61 @@
       }
       dados._cum = cum;
       dados._total = cum[cum.length - 1] || dados.distancia || 0;
+      // O início de cada manobra é projetado na geometria da rota: evita instruções
+      // adiantadas ou atrasadas quando as distâncias dos passos não batem com o traçado.
       var etapas = [], acc = 0;
       (dados.passos || []).forEach(function (s) {
-        etapas.push({ inicio: acc, nome: s.nome, tipo: s.tipo, modifier: s.modifier });
+        var inicio = s.loc ? projecaoNaRota(dados, s.loc[0], s.loc[1]).andado : acc;
+        etapas.push({
+          inicio: inicio, nome: s.nome, tipo: s.tipo, modifier: s.modifier,
+          saida: s.saida, dist: s.dist
+        });
         acc += s.dist || 0;
       });
       dados._etapas = etapas;
     }
-    function percorridoNaRota(dados, lat, lng) {
+    // Devolve a distância percorrida na rota e a distância do ponto à rota (para detectar saída do caminho).
+    function projecaoNaRota(dados, lat, lng) {
       prepararNavegacao(dados);
-      if (!dados._xy || !dados._xy.length) return 0;
+      if (!dados._xy || !dados._xy.length) return { andado: 0, dist: Infinity };
       var p = pontoXY(lat, lng, dados.pontos[0][0], dados.pontos[0][1]);
       var melhor = 0, menor = Infinity;
       for (var i = 1; i < dados._xy.length; i++) {
         var a = dados._xy[i - 1], b = dados._xy[i];
-        var wx = b.x - a.x, wy = b.y - a.y, len2 = wx * wx + wy * wy || 1;
+        var wx = b.x - a.x, wy = b.y - a.y, len = Math.sqrt(wx * wx + wy * wy), len2 = len * len || 1;
         var t = Math.max(0, Math.min(1, ((p.x - a.x) * wx + (p.y - a.y) * wy) / len2));
-        var dx = p.x - (a.x + t * wx), dy = p.y - (a.y + t * wy), d = dx * dx + dy * dy;
-        if (d < menor) { menor = d; melhor = dados._cum[i - 1] + Math.sqrt(len2) * t; }
+        var dx = p.x - (a.x + t * wx), dy = p.y - (a.y + t * wy), d = Math.hypot(dx, dy);
+        if (d < menor) { menor = d; melhor = dados._cum[i - 1] + len * t; }
       }
-      return Math.max(0, melhor);
+      return { andado: Math.max(0, melhor), dist: menor };
+    }
+    function percorridoNaRota(dados, lat, lng) {
+      return projecaoNaRota(dados, lat, lng).andado;
     }
     function descricaoManobra(e) {
       if (!e) return 'Você chegou ao veículo';
       var t = e.tipo || '', m = e.modifier || '';
       if (t.indexOf('arrive') >= 0) return 'Você chegou ao veículo';
       if (t.indexOf('depart') >= 0) return 'Siga em frente';
-      if (t.indexOf('roundabout') >= 0 || t.indexOf('rotary') >= 0) return 'Na rotatória, pegue a saída ' + (m || 'em frente');
+      if (t.indexOf('uturn') >= 0) return 'Faça o retorno';
+      if (t.indexOf('roundabout') >= 0 || t.indexOf('rotary') >= 0)
+        return 'Na rotatória, pegue ' + (e.saida ? e.saida + 'ª saída' : 'a saída') +
+          (/left/.test(m) ? ' à esquerda' : /right/.test(m) ? ' à direita' : '');
+      if (t.indexOf('fork') >= 0) return /left/.test(m) ? 'Mantenha-se à esquerda' : /right/.test(m) ? 'Mantenha-se à direita' : 'Siga em frente';
+      if (t.indexOf('merge') >= 0) return /left/.test(m) ? 'Entre à esquerda' : /right/.test(m) ? 'Entre à direita' : 'Entre na via';
       var dir = /left/.test(m) ? 'à esquerda' : /right/.test(m) ? 'à direita' : 'em frente';
-      var verbo = /turn/.test(t) ? 'Vire' : /fork/.test(t) ? 'Mantenha-se' : /merge/.test(t) ? 'Entre' : 'Continue';
-      return verbo + ' ' + dir;
+      if (t.indexOf('turn') >= 0) return 'Vire ' + dir;
+      return 'Continue ' + dir;
     }
     function iconeManobra(e) {
       if (!e) return '✓';
-      if ((e.tipo || '').indexOf('arrive') >= 0) return '✓';
-      if (/left/.test(e.modifier || '')) return '←';
-      if (/right/.test(e.modifier || '')) return '→';
-      if ((e.tipo || '').indexOf('roundabout') >= 0) return '↻';
+      var t = e.tipo || '', m = e.modifier || '';
+      if (t.indexOf('arrive') >= 0) return '✓';
+      if (t.indexOf('uturn') >= 0) return '⤺';
+      if (t.indexOf('roundabout') >= 0 || t.indexOf('rotary') >= 0) return '↻';
+      if (t.indexOf('fork') >= 0 || t.indexOf('merge') >= 0) return /left/.test(m) ? '↰' : /right/.test(m) ? '↱' : '↑';
+      if (/left/.test(m)) return /slight/.test(m) ? '↖' : '←';
+      if (/right/.test(m)) return /slight/.test(m) ? '↗' : '→';
       return '↑';
     }
     function formatarDist(m) {
@@ -709,49 +803,89 @@
     }
     function atualizarGuiado() {
       if (!navegando) return;
-      var elI = $('navInstrucao'), elD = $('navDistancia'), elR = $('navRua'), elT = $('navRestante');
+      var elI = $('navInstrucao'), elD = $('navDistancia'), elR = $('navRua'),
+        elT = $('navRestante'), elG = $('navGps'), elIcone = $('navIcone');
+      var agora = Date.now();
+      if (posicaoCelular && navGpsHora && agora - navGpsHora > 45000) {
+        elG.textContent = 'GPS sem sinal há ' + Math.round((agora - navGpsHora) / 1000) + 's';
+      } else if (posicaoCelular && posicaoCelular.precisao != null) {
+        elG.textContent = 'GPS ±' + Math.round(posicaoCelular.precisao) + ' m';
+      } else if (posicaoCelular) {
+        elG.textContent = 'GPS ativo';
+      } else {
+        elG.textContent = 'Aguardando GPS';
+      }
+      var destino = veiculoAtual();
       if (!posicaoCelular) {
-        elI.textContent = 'Lendo o GPS do celular...';
-        elR.textContent = 'Se demorar, toque em “Abrir no Google Maps”.';
-        elD.textContent = ''; elT.textContent = '';
+        elIcone.textContent = '◎';
+        elI.textContent = 'Aguardando o GPS do celular';
+        elD.textContent = '';
+        elR.textContent = 'Permita a localização ou toque em “Abrir no Google Maps” para navegar agora.';
+        elT.textContent = '';
         return;
       }
       if (!rotaCache || !rotaCache.pontos) {
+        elIcone.textContent = '…';
         elI.textContent = 'Calculando a rota até o veículo...';
-        elR.textContent = 'Aguarde alguns segundos';
+        elD.textContent = '';
+        elR.textContent = 'Se demorar, toque em “Abrir no Google Maps”.';
+        elT.textContent = '';
         return;
       }
       var dados = rotaCache;
       prepararNavegacao(dados);
-      var andado = percorridoNaRota(dados, posicaoCelular.lat, posicaoCelular.lng);
+      var proj = projecaoNaRota(dados, posicaoCelular.lat, posicaoCelular.lng);
+      var andado = proj.andado;
       var total = dados._total || dados.distancia || 0;
       var restante = Math.max(0, total - andado);
+      var distDestino = destino ? distanciaMetros(posicaoCelular, destino) : restante;
+      var gpsConfiavel = posicaoCelular.precisao == null || posicaoCelular.precisao < 60;
+
       if (dados.reta || !(dados._etapas || []).length) {
-        var destino = veiculoAtual();
-        var reto = destino ? distanciaMetros(posicaoCelular, destino) : 0;
-        elI.textContent = '→ Siga em direção ao veículo';
-        elD.textContent = formatarDist(reto);
-        elR.textContent = 'Linha reta — serviço de rotas indisponível';
-        elT.textContent = 'Use “Abrir rota no mapa” para ver as curvas';
+        elIcone.textContent = '→';
+        elI.textContent = 'Siga em direção ao veículo';
+        elD.textContent = formatarDist(distDestino);
+        elR.textContent = 'Serviço de rotas indisponível — use o Google Maps para ver curvas e manobras';
+        elT.textContent = 'Linha reta · ' + formatarDist(distDestino) + ' até o veículo';
+        return;
+      }
+      if (proj.dist > 80 && gpsConfiavel) {
+        elIcone.textContent = '⟳';
+        elI.textContent = 'Fora da rota — recalculando';
+        elD.textContent = formatarDist(distDestino);
+        elR.textContent = 'Siga em direção ao veículo enquanto a rota é refeita';
+        elT.textContent = 'Ou toque em “Abrir no Google Maps”';
         return;
       }
       var etapas = dados._etapas, idx = -1;
       for (var i = 0; i < etapas.length; i++) {
-        if (etapas[i].tipo.indexOf('depart') < 0 && etapas[i].inicio > andado + 5) { idx = i; break; }
+        if (etapas[i].tipo && etapas[i].tipo.indexOf('depart') >= 0) continue;
+        if (etapas[i].inicio > andado + 10) { idx = i; break; }
       }
-      if (idx < 0) {
-        elI.textContent = '✓ Você chegou ao veículo';
-        elD.textContent = 'Destino'; elR.textContent = ''; elT.textContent = '';
+      if (idx < 0 || (restante < 30 && distDestino < 40)) {
+        elIcone.textContent = '✓';
+        elI.textContent = 'Você chegou ao veículo';
+        elD.textContent = 'Destino';
+        elR.textContent = '';
+        elT.textContent = formatarDist(distDestino) + ' do veículo';
         if (navUltimaEtapa !== 'chegou') { falarNavegacao('Você chegou ao veículo'); navUltimaEtapa = 'chegou'; }
         return;
       }
       var e = etapas[idx], dist = Math.max(0, e.inicio - andado);
-      elI.textContent = iconeManobra(e) + ' ' + descricaoManobra(e);
+      elIcone.textContent = iconeManobra(e);
+      elI.textContent = descricaoManobra(e);
       elD.textContent = formatarDist(dist);
-      elR.textContent = e.nome ? 'Na ' + e.nome : '';
-      var min = dados.duracao ? Math.round(dados.duracao * restante / (total || 1) / 60) : null;
-      elT.textContent = formatarDist(restante) + ' restantes' + (min != null ? ' · ~' + min + ' min' : '');
-      if (idx !== navUltimaEtapa) { navUltimoAviso = {}; navUltimaEtapa = idx; }
+      elR.textContent = e.nome ? ('Na ' + e.nome) : '';
+      var min = dados.duracao ? Math.max(1, Math.round(dados.duracao * restante / (total || 1) / 60)) : null;
+      var proxima = etapas[idx + 1];
+      elT.textContent = formatarDist(restante) + ' restantes' +
+        (min != null ? ' · ~' + min + ' min' : '') +
+        (proxima ? ' · Depois: ' + descricaoManobra(proxima).toLowerCase() : '');
+      if (idx !== navUltimaEtapa) {
+        navUltimoAviso = {}; navUltimaEtapa = idx;
+        falarNavegacao(descricaoManobra(e) + (dist > 40 ? ' em ' + (Math.round(dist / 10) * 10) + ' metros' : '') +
+          (e.nome ? ' na ' + e.nome : ''));
+      }
       [300, 100].forEach(function (limite) {
         var chave = idx + '_' + limite;
         if (dist <= limite && !navUltimoAviso[chave]) {
@@ -760,11 +894,23 @@
         }
       });
     }
-    // Recalcula a rota quando o GPS.andar; sem isso o painel ficava preso em “Aguardando GPS”.
-    function atualizarRotaComGPS() {
+    // Só recalcula quando o GPS sai da rota ou o destino muda de verdade:
+    // recalcular a cada poucos metros deixava a navegação travada em “Calculando rota”.
+    function atualizarRotaComGPS(forcar) {
       if (!navegando || !posicaoCelular) { atualizarGuiado(); return; }
-      var chave = posicaoCelular.lat.toFixed(4) + ',' + posicaoCelular.lng.toFixed(4);
-      if (chave !== ultimaOrigemRotaNav || Date.now() - rotaCache.hora > 30000) {
+      var agora = Date.now();
+      var destino = veiculoAtual();
+      var chave = destino
+        ? [posicaoCelular.lat.toFixed(3), posicaoCelular.lng.toFixed(3), destino.lat.toFixed(4), destino.lng.toFixed(4)].join(',')
+        : '';
+      var gpsConfiavel = posicaoCelular.precisao == null || posicaoCelular.precisao < 60;
+      var foraDaRota = rotaCache && rotaCache.pontos &&
+        projecaoNaRota(rotaCache, posicaoCelular.lat, posicaoCelular.lng).dist > 80 && gpsConfiavel;
+      if (chave !== ultimaOrigemRotaNav) navFalhasRota = 0;
+      var precisa = !!forcar || !rotaCache || !rotaCache.pontos ||
+        chave !== ultimaOrigemRotaNav || agora - rotaCache.hora > 3 * 60000 || foraDaRota;
+      var intervaloMin = forcar ? 3000 : 12000;
+      if (precisa && agora - navUltimaTentativaRota >= intervaloMin && agora >= navBloqueioRotaAte) {
         ultimaOrigemRotaNav = chave;
         atualizarRota(true);
       } else {
@@ -776,7 +922,7 @@
       if (!c || !c.historico.length) return;
       var p = c.historico[c.historico.length - 1];
       var url = 'https://www.google.com/maps/dir/?api=1&destination=' +
-        encodeURIComponent(p.lat + ',' + p.lng) + '&travelmode=driving';
+        encodeURIComponent(p.lat + ',' + p.lng) + '&travelmode=driving&dir_action=navigate';
       if (posicaoCelular) {
         url += '&origin=' + encodeURIComponent(posicaoCelular.lat + ',' + posicaoCelular.lng);
       }
@@ -784,28 +930,43 @@
     }
     function iniciarWatchNavegacao() {
       if (!navigator.geolocation) {
-        $('navInstrucao').textContent = 'Este navegador não tem GPS.';
+        $('navInstrucao').textContent = 'Este navegador não tem GPS';
         $('navRua').textContent = 'Toque em “Abrir no Google Maps” para navegar.';
+        $('navGps').textContent = 'Sem GPS';
         return;
       }
       if (navWatchId != null) navigator.geolocation.clearWatch(navWatchId);
       navWatchId = navigator.geolocation.watchPosition(function (p) {
         if (navAvisoTimer) { clearTimeout(navAvisoTimer); navAvisoTimer = null; }
-        var d = { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy, hora: new Date(p.timestamp).toISOString() };
+        navGpsHora = Date.now();
+        var d = {
+          lat: p.coords.latitude, lng: p.coords.longitude,
+          precisao: p.coords.accuracy, hora: new Date(p.timestamp).toISOString()
+        };
         atualizarCelularNoMapa(d);
-        if (mapa) mapa.setView([d.lat, d.lng], Math.min(Math.max(mapa.getZoom(), 17), 18), { animate: false });
-        atualizarRotaComGPS();
-        atualizarGuiado();
+        // Só move a câmera quando o celular andou de verdade: evita o mapa tremer ao dirigir.
+        if (!navUltimaPosicao || distanciaMetros(navUltimaPosicao, d) > 15) {
+          navUltimaPosicao = d;
+          if (mapa) mapa.setView([d.lat, d.lng], Math.min(Math.max(mapa.getZoom(), 17), 18), { animate: false });
+        }
+        atualizarRotaComGPS(false);
       }, function (e) {
-        $('navInstrucao').textContent = 'GPS: ' + (e && e.message ? e.message : 'indisponível');
-        $('navRua').textContent = 'Permita a localização ou toque em “Abrir no Google Maps”.';
-      }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 });
+        $('navGps').textContent = 'GPS indisponível';
+        if (!posicaoCelular) {
+          $('navIcone').textContent = '◎';
+          $('navInstrucao').textContent = 'Não consegui ler o GPS';
+          $('navRua').textContent = (e && e.code === 1 ? 'Permita a localização no navegador' : 'Verifique o sinal') +
+            ' ou toque em “Abrir no Google Maps”.';
+        }
+      }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 12000 });
     }
     function iniciarNavegacao() {
       var c = casoAtual();
       if (!c || !c.historico.length) {
         $('navPainel').hidden = false;
+        $('navIcone').textContent = '◎';
         $('navInstrucao').textContent = 'Adicione um veículo antes de navegar.';
+        $('navRua').textContent = '';
         return;
       }
       // Navegar exige a rota verde: reativa a opção se ela estava desligada.
@@ -815,31 +976,43 @@
         salvarCfg();
       }
       navegando = true;
+      document.body.classList.add('navegando');
       ultimaOrigemRotaNav = '';
+      navFalhasRota = 0; navBloqueioRotaAte = 0; navUltimaTentativaRota = 0;
+      navGpsHora = 0; navUltimaPosicao = null;
+      navUltimaEtapa = -1; navUltimoAviso = {};
       $('navPainel').hidden = false;
-      $('btnNavegar').textContent = 'Navegando…';
-      $('navInstrucao').textContent = 'Lendo o GPS do celular...';
-      $('navRua').textContent = 'Se demorar, toque em “Abrir no Google Maps”.';
-      $('navDistancia').textContent = ''; $('navRestante').textContent = '';
+      $('btnNavegar').textContent = 'Sair da navegação';
+      $('navVoz').textContent = navVoz ? 'Voz ligada' : 'Voz desligada';
+      atualizarGuiado();
       atualizarBotaoSeguir();
+      if (navStatusTimer) clearInterval(navStatusTimer);
+      navStatusTimer = setInterval(function () { if (navegando) atualizarGuiado(); }, 5000);
       if (navAvisoTimer) clearTimeout(navAvisoTimer);
       navAvisoTimer = setTimeout(function () {
         if (navegando && !posicaoCelular) {
+          $('navIcone').textContent = '◎';
           $('navInstrucao').textContent = 'GPS demorando para responder';
-          $('navRua').textContent = 'Toque em “Abrir no Google Maps” para começar agora.';
+          $('navRua').textContent = 'Permita a localização ou toque em “Abrir no Google Maps”.';
         }
       }, 8000);
       function pronto(p) {
         if (navAvisoTimer) { clearTimeout(navAvisoTimer); navAvisoTimer = null; }
-        atualizarCelularNoMapa({ lat: p.coords.latitude, lng: p.coords.longitude, hora: new Date(p.timestamp).toISOString() });
-        atualizarRotaComGPS();
+        navGpsHora = Date.now();
+        navUltimaPosicao = { lat: p.coords.latitude, lng: p.coords.longitude };
+        atualizarCelularNoMapa({
+          lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy,
+          hora: new Date(p.timestamp).toISOString()
+        });
+        if (mapa) mapa.setView([p.coords.latitude, p.coords.longitude], Math.min(Math.max(mapa.getZoom(), 17), 18), { animate: false });
+        atualizarRotaComGPS(true);
         iniciarWatchNavegacao();
       }
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(pronto, function () {
           // Mesmo falhando a leitura única, o watch pode conseguir depois.
           iniciarWatchNavegacao();
-        }, { enableHighAccuracy: true, timeout: 15000 });
+        }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 2000 });
       } else {
         iniciarWatchNavegacao();
       }
@@ -847,8 +1020,11 @@
     }
     function pararNavegacao() {
       navegando = false;
+      document.body.classList.remove('navegando');
       if (navAvisoTimer) { clearTimeout(navAvisoTimer); navAvisoTimer = null; }
+      if (navStatusTimer) { clearInterval(navStatusTimer); navStatusTimer = null; }
       if (navWatchId != null && navigator.geolocation) { navigator.geolocation.clearWatch(navWatchId); navWatchId = null; }
+      if (navRotaCtrl) { try { navRotaCtrl.abort(); } catch (e) { } navRotaCtrl = null; }
       if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) { } }
       $('navPainel').hidden = true;
       $('btnNavegar').textContent = 'Navegar até o veículo';
@@ -1536,21 +1712,32 @@
           : 'Rota: permita o GPS do celular para calcular o caminho';
         return;
       }
-      var chave = [posicaoCelular.lat.toFixed(4), posicaoCelular.lng.toFixed(4), ult.lat.toFixed(4), ult.lng.toFixed(4)].join(',');
+      // 3 casas decimais (~110 m) na origem: pequenos desvios do GPS não derrubam a rota.
+      var chave = [posicaoCelular.lat.toFixed(3), posicaoCelular.lng.toFixed(3), ult.lat.toFixed(4), ult.lng.toFixed(4)].join(',');
       if (!forcar && chave === rotaCache.chave && Date.now() - rotaCache.hora < 60000) {
         aplicarRotaNoMapa(rotaCache);
         return;
       }
       if (rotaEmAndamento) { rotaPendente = true; return; }
+      if (navegando && Date.now() < navBloqueioRotaAte && rotaCache && rotaCache.pontos) {
+        atualizarGuiado();
+        return;
+      }
       rotaEmAndamento = true;
-      b.hidden = false; b.className = 'rota-badge'; b.textContent = 'Calculando rota...';
+      navUltimaTentativaRota = Date.now();
+      // Durante a navegação mantém a rota e as instruções anteriores visíveis enquanto recalcula.
+      b.hidden = false; b.className = 'rota-badge';
+      b.textContent = navegando && rotaCache && rotaCache.pontos
+        ? 'Recalculando a rota...' : 'Calculando rota...';
       var origem = posicaoCelular.lng.toFixed(6) + ',' + posicaoCelular.lat.toFixed(6);
       var destino = ult.lng.toFixed(6) + ',' + ult.lat.toFixed(6);
       var url = 'https://router.project-osrm.org/route/v1/driving/' + origem + ';' + destino +
         '?overview=full&geometries=geojson&alternatives=false&steps=true';
       var ctrl = null, timer = null;
+      if (navRotaCtrl) { try { navRotaCtrl.abort(); } catch (e) { } }
       function concluirRota() {
         if (timer) clearTimeout(timer);
+        if (navRotaCtrl === ctrl) navRotaCtrl = null;
         rotaEmAndamento = false;
         if (rotaPendente) {
           rotaPendente = false;
@@ -1560,8 +1747,8 @@
       try {
         var opcoes = { cache: 'no-store' };
         if (typeof AbortController !== 'undefined') {
-          ctrl = new AbortController(); opcoes.signal = ctrl.signal;
-          timer = setTimeout(function () { ctrl.abort(); }, 20000);
+          ctrl = new AbortController(); navRotaCtrl = ctrl; opcoes.signal = ctrl.signal;
+          timer = setTimeout(function () { ctrl.abort(); }, 10000);
         }
         fetch(url, opcoes)
           .then(function (r) {
@@ -1573,17 +1760,29 @@
             if (!rota || !rota.geometry || !rota.geometry.coordinates.length) throw new Error('sem rota');
             var passos = ((rota.legs && rota.legs[0] && rota.legs[0].steps) || []).map(function (s) {
               var man = s.maneuver || {};
-              return { dist: s.distance, nome: s.name, tipo: man.type, modifier: man.modifier };
+              return {
+                dist: s.distance, nome: s.name, tipo: man.type,
+                modifier: man.modifier, saida: man.exit,
+                loc: man.location ? [man.location[1], man.location[0]] : null
+              };
             });
             var dados = {
               pontos: rota.geometry.coordinates.map(function (p) { return [p[1], p[0]]; }),
               distancia: rota.distance, duracao: rota.duration, passos: passos,
               chave: chave, hora: Date.now(), reta: false
             };
+            navFalhasRota = 0; navBloqueioRotaAte = 0;
             rotaCache = dados;
             aplicarRotaNoMapa(dados);
           })
           .catch(function () {
+            navFalhasRota++;
+            if (navFalhasRota >= 2) navBloqueioRotaAte = Date.now() + 60000;
+            // Mantém a última rota real se ela ainda serve; só cai na linha reta sem rota válida.
+            if (navegando && rotaCache && rotaCache.pontos && !rotaCache.reta) {
+              atualizarGuiado();
+              return;
+            }
             var dados = {
               pontos: [[posicaoCelular.lat, posicaoCelular.lng], [ult.lat, ult.lng]],
               distancia: distanciaMetros(posicaoCelular, ult), duracao: null,
@@ -1967,8 +2166,10 @@
       renderMovimento();
       $('semCaso').hidden = !!c;
       $('painelCaso').hidden = !c;
+      var wb = $('btnWhatsapp');
+      if (wb) wb.hidden = !c || !pessoaisVisiveis();
       if (ml) ml.hidden = !modoMovimento || !c;
-      if (!c) { limparRota(); $('rotaBadge').hidden = true; renderLista(); renderStatus(); return; }
+      if (!c) { fecharModalWhats(); limparRota(); $('rotaBadge').hidden = true; renderLista(); renderStatus(); return; }
       $('tituloCaso').textContent = (c.placa || 'Veículo') + (c.cor ? ' · ' + c.cor : '');
       $('subtituloCaso').textContent = [c.operacao, c.modelo, c.tipoEvento, c.tipoOcorrencia].filter(Boolean).join(' · ');
       renderDetalhes(c);
@@ -1990,6 +2191,62 @@
       }
     }
     function renderTudo() { renderLista(); renderCaso(); }
+
+    // ---- Mensagem pronta para WhatsApp (nome, contrato e placa preenchidos do caso) ----
+    function montarMensagemWhats(nome, contrato, placa) {
+      var n = String(nome || '').trim() || '[NOME DO CLIENTE]';
+      var ct = String(contrato || '').trim() || '[NUMERO DO CONTRATO]';
+      var pl = String(placa || '').trim() || '[PLACA]';
+      return [
+        'Bom dia, Sr(a) ' + n + ' .',
+        '',
+        'Sou representante da Movida e estou entrando em contato referente ao não pagamento do aluguel do veículo de placa *' + pl + '*, contrato *' + ct + '*.',
+        '',
+        'Informamos que, devido à inadimplência, o referido contrato foi *encerrado definitivamente*.',
+        '',
+        'Esclarecemos que um eventual pagamento neste momento *não renova, não prorroga e não reabre o contrato*, servindo apenas para quitação dos débitos pendentes.',
+        '',
+        'Diante do encerramento, o veículo deve ser *obrigatoriamente devolvido/entregue de forma imediata* em uma de nossas lojas.',
+        '',
+        'Caso a devolução voluntária não ocorra, informamos que uma *equipe de recuperação já está a caminho* para realizar a retomada do veículo.',
+        '',
+        'Aguardamos seu retorno urgente para alinharmos a entrega.',
+        '',
+        'Atenciosamente,',
+        'Equipe Movida'
+      ].join('\n');
+    }
+    function atualizarTextoWhats() {
+      $('whatsTexto').value = montarMensagemWhats(
+        $('whatsNome').value, $('whatsContrato').value, $('whatsPlaca').value
+      );
+    }
+    function abrirModalWhats() {
+      var c = casoAtual();
+      if (!c || !pessoaisVisiveis()) return;
+      var s = c.sat || {}, p = s.pessoa || {};
+      $('whatsNome').value = p.nome || '';
+      $('whatsContrato').value = s.contrato || '';
+      $('whatsPlaca').value = c.placa || '';
+      $('whatsTelefone').value = p.celular || p.telefone || '';
+      atualizarTextoWhats();
+      $('whatsModal').hidden = false;
+      setTimeout(function () { try { $('whatsNome').focus(); } catch (e) { } }, 30);
+    }
+    function fecharModalWhats() { $('whatsModal').hidden = true; }
+    function telefoneWhats(valor) {
+      var d = String(valor || '').replace(/\D/g, '');
+      if (!d) return '';
+      if (d.length === 10 || d.length === 11) d = '55' + d;
+      return d;
+    }
+    function abrirWhatsapp() {
+      var texto = $('whatsTexto').value.trim();
+      if (!texto) { alert('Escreva a mensagem antes de abrir o WhatsApp.'); return; }
+      var fone = telefoneWhats($('whatsTelefone').value);
+      var url = 'https://wa.me/' + (fone ? fone : '') + '?text=' + encodeURIComponent(texto);
+      window.open(url, '_blank', 'noopener');
+    }
 
     function exportarCsv() {
       var c = casoAtual();
@@ -2388,6 +2645,27 @@
       c.proximaConsulta = 0;
       consultar(c, true);
     };
+    $('btnWhatsapp').onclick = abrirModalWhats;
+    $('whatsFechar').onclick = fecharModalWhats;
+    $('whatsCancelar').onclick = fecharModalWhats;
+    $('whatsAbrir').onclick = abrirWhatsapp;
+    $('whatsCopiar').onclick = function () {
+      var b = $('whatsCopiar'), texto = $('whatsTexto').value;
+      function pronto(ok) {
+        b.textContent = ok ? 'Copiado!' : 'Selecione e copie o texto';
+        setTimeout(function () { b.textContent = 'Copiar mensagem'; }, 2200);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(texto).then(function () { pronto(true); }, function () { pronto(false); });
+      } else pronto(false);
+    };
+    ['whatsNome', 'whatsContrato', 'whatsPlaca'].forEach(function (id) {
+      $(id).addEventListener('input', atualizarTextoWhats);
+    });
+    $('whatsModal').addEventListener('click', function (e) { if (e.target === this) fecharModalWhats(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !$('whatsModal').hidden) fecharModalWhats();
+    });
     $('btnRemover').onclick = function () {
       var c = casoAtual();
       if (!c || !confirm('Remover o monitoramento da placa ' + (c.placa || '—') + '?')) return;
@@ -2428,6 +2706,7 @@
       if (mapa._seguirVeiculo && rotaLinha) centrarNoVeiculo(16);
     };
     $('btnNavegar').onclick = function () { if (navegando) pararNavegacao(); else iniciarNavegacao(); };
+    $('btnNavegarGoogle').onclick = abrirNavegacaoGoogle;
     $('navFechar').onclick = pararNavegacao;
     $('navGoogle').onclick = abrirNavegacaoGoogle;
     $('navVoz').onclick = function () {
@@ -2514,7 +2793,9 @@
     initMapa();
     try { definirModoMovimento(localStorage.getItem('geobusca.movimento.v1') === '1'); }
     catch (e) { definirModoMovimento(false); }
+    limparCasosAntigos();
     renderTudo();
+    setInterval(limparCasosAntigos, 5 * 60 * 1000);
     casos.forEach(function (c) { if (!c.proximaConsulta) c.proximaConsulta = Date.now() + intervaloConsulta(); });
     setInterval(tick, 1000);
     tick();
