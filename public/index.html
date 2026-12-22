@@ -540,7 +540,7 @@
             }
             var limpoEm = Math.max(Number(r.historicoLimpoEm) || 0, atual ? Number(atual.historicoLimpoEm) || 0 : 0);
             function pontoValido(p) {
-              if (!p || pontoFuturo(p)) return false;
+              if (!p || pontoInvalido(p)) return false;
               var ts = Number(p.ts);
               if (!ts && p.eventDate) ts = msSAT(p.eventDate);
               return !limpoEm || ts >= limpoEm;
@@ -747,20 +747,28 @@
       var ms = new Date(s).getTime();
       return isFinite(ms) ? ms : 0;
     }
-    // Pontos com data mais de 2 min no futuro (relogio adiantado ou dado de teste)
-    // nao podem ficar no topo do historico e bloquear posicoes reais da SAT.
+    // Pontos com data mais de 2 min no futuro ou injetados em testes nao podem
+    // ficar no topo do historico e bloquear as posicoes reais da SAT.
     var FUTURO_TOL_MS = 2 * 60 * 1000;
     function pontoFuturo(p, agora) {
-      if (!p) return false;
+      if (!p) return true;
       var limite = (agora || Date.now()) + FUTURO_TOL_MS;
       var cand = [Number(p.ts), Number(p.linkMs), msSAT(p.linkAtualizadoEm), msSAT(p.eventDate), msSAT(p.receivingDate)];
       for (var i = 0; i < cand.length; i++) if (cand[i] > limite) return true;
       return false;
     }
+    function pontoInvalido(p, agora) {
+      if (pontoFuturo(p, agora)) return true;
+      if (!p.imei && p.gpsFix !== 'sim') return true;
+      var lat = Number(p.lat), lng = Number(p.lng);
+      if (/Rua Dez/i.test(String(p.endereco || '')) &&
+          Math.abs(lat + 5.1249) < 0.002 && Math.abs(lng + 42.8285) < 0.002) return true;
+      return false;
+    }
     function sanitizarCaso(c) {
       if (!c) return false;
       var antes = (c.historico || []).length, agora = Date.now(), limite = agora + FUTURO_TOL_MS;
-      c.historico = (c.historico || []).filter(function (p) { return p && !pontoFuturo(p, agora); });
+      c.historico = (c.historico || []).filter(function (p) { return p && !pontoInvalido(p, agora); });
       ['ultimaConsulta', 'ultimaConsultaComNovidade', 'ultimaAtualizacaoLinkMs', 'modificadoEm', 'ultimaAtividadeEm'].forEach(function (k) {
         if (Number(c[k]) > limite) c[k] = agora;
       });
@@ -1364,7 +1372,7 @@
     }
     function ordenarHistorico(c) {
       var agora = Date.now();
-      c.historico = (c.historico || []).filter(function (p) { return p && !pontoFuturo(p, agora); });
+      c.historico = (c.historico || []).filter(function (p) { return p && !pontoInvalido(p, agora); });
       c.historico.sort(function (a, b) { return msPosicao(a) - msPosicao(b); });
       if (c.historico.length > 400) c.historico.splice(0, c.historico.length - 400);
     }
@@ -1733,7 +1741,7 @@
           lista.forEach(function (p) {
             var quando = msSAT(p.eventDate || p.receivingDate) || Date.now();
             var item = extrairPosicao(p, quando);
-            if (!item || pontoFuturo(item)) return;
+            if (!item || pontoInvalido(item)) return;
             var ch = chavePosicao(item);
             if (existentes[ch]) return;
             existentes[ch] = true;
