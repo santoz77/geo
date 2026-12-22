@@ -200,6 +200,8 @@
                 <div class="nav-acoes">
                   <button id="navGoogle" class="nav-google" type="button">Abrir no Google Maps (navegação completa)</button>
                   <div class="nav-acoes-sec">
+                    <button id="navZoomIn" class="nav-zoom" type="button" title="Aproximar">+</button>
+                    <button id="navZoomOut" class="nav-zoom" type="button" title="Afastar">−</button>
                     <button id="navVoz" type="button">Voz ligada</button>
                     <button id="navCentralizar" type="button">Centralizar</button>
                     <button id="navFechar" type="button">Sair</button>
@@ -388,6 +390,7 @@
     var navAvisoTimer = null, ultimaOrigemRotaNav = '', navStatusTimer = null;
     var navRotaCtrl = null, navFalhasRota = 0, navBloqueioRotaAte = 0;
     var navUltimaTentativaRota = 0, navGpsHora = 0, navUltimaPosicao = null;
+    var navRumoAtual = null, navGpsTimer = null, mapaGirando = false;
     var pushSubscription = null, regPush = null;
     var relinkCasoId = null;
     var casosRemovidos = [], readdPendentes = [];
@@ -811,7 +814,7 @@
       } else if (posicaoCelular && posicaoCelular.precisao != null) {
         elG.textContent = 'GPS ±' + Math.round(posicaoCelular.precisao) + ' m';
       } else if (posicaoCelular) {
-        elG.textContent = 'GPS ativo';
+        elG.textContent = 'GPS em tempo real' + (navRumoAtual != null ? ' · ' + Math.round(navRumoAtual) + '°' : '');
       } else {
         elG.textContent = 'Aguardando GPS';
       }
@@ -936,21 +939,7 @@
         return;
       }
       if (navWatchId != null) navigator.geolocation.clearWatch(navWatchId);
-      navWatchId = navigator.geolocation.watchPosition(function (p) {
-        if (navAvisoTimer) { clearTimeout(navAvisoTimer); navAvisoTimer = null; }
-        navGpsHora = Date.now();
-        var d = {
-          lat: p.coords.latitude, lng: p.coords.longitude,
-          precisao: p.coords.accuracy, hora: new Date(p.timestamp).toISOString()
-        };
-        atualizarCelularNoMapa(d);
-        // Só move a câmera quando o celular andou de verdade: evita o mapa tremer ao dirigir.
-        if (!navUltimaPosicao || distanciaMetros(navUltimaPosicao, d) > 15) {
-          navUltimaPosicao = d;
-          if (mapa) mapa.setView([d.lat, d.lng], Math.min(Math.max(mapa.getZoom(), 17), 18), { animate: false });
-        }
-        atualizarRotaComGPS(false);
-      }, function (e) {
+      navWatchId = navigator.geolocation.watchPosition(registrarGpsNavegacao, function (e) {
         $('navGps').textContent = 'GPS indisponível';
         if (!posicaoCelular) {
           $('navIcone').textContent = '◎';
@@ -958,7 +947,14 @@
           $('navRua').textContent = (e && e.code === 1 ? 'Permita a localização no navegador' : 'Verifique o sinal') +
             ' ou toque em “Abrir no Google Maps”.';
         }
-      }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 12000 });
+      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+      // Reforço a cada 2s: alguns Androids espaçam ou pausam o watchPosition.
+      if (navGpsTimer) clearInterval(navGpsTimer);
+      navGpsTimer = setInterval(function () {
+        if (!navegando) return;
+        navigator.geolocation.getCurrentPosition(registrarGpsNavegacao, function () { },
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 6000 });
+      }, 2000);
     }
     function iniciarNavegacao() {
       var c = casoAtual();
@@ -977,9 +973,12 @@
       }
       navegando = true;
       document.body.classList.add('navegando');
+      configurarInteracoesNavegacao(true);
       ultimaOrigemRotaNav = '';
       navFalhasRota = 0; navBloqueioRotaAte = 0; navUltimaTentativaRota = 0;
-      navGpsHora = 0; navUltimaPosicao = null;
+      navGpsHora = 0; navUltimaPosicao = null; navUltimoGpsFix = null;
+      navRumoAtual = null;
+      atualizarGiroMapa();
       navUltimaEtapa = -1; navUltimoAviso = {};
       $('navPainel').hidden = false;
       $('btnNavegar').textContent = 'Sair da navegação';
@@ -997,22 +996,15 @@
         }
       }, 8000);
       function pronto(p) {
-        if (navAvisoTimer) { clearTimeout(navAvisoTimer); navAvisoTimer = null; }
-        navGpsHora = Date.now();
-        navUltimaPosicao = { lat: p.coords.latitude, lng: p.coords.longitude };
-        atualizarCelularNoMapa({
-          lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy,
-          hora: new Date(p.timestamp).toISOString()
-        });
-        if (mapa) mapa.setView([p.coords.latitude, p.coords.longitude], Math.min(Math.max(mapa.getZoom(), 17), 18), { animate: false });
+        registrarGpsNavegacao(p);
         atualizarRotaComGPS(true);
         iniciarWatchNavegacao();
       }
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(pronto, function () {
-          // Mesmo falhando a leitura única, o watch pode conseguir depois.
+          // Mesmo falhando a leitura única, o watch/pump pode conseguir depois.
           iniciarWatchNavegacao();
-        }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 2000 });
+        }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
       } else {
         iniciarWatchNavegacao();
       }
@@ -1023,9 +1015,13 @@
       document.body.classList.remove('navegando');
       if (navAvisoTimer) { clearTimeout(navAvisoTimer); navAvisoTimer = null; }
       if (navStatusTimer) { clearInterval(navStatusTimer); navStatusTimer = null; }
+      if (navGpsTimer) { clearInterval(navGpsTimer); navGpsTimer = null; }
       if (navWatchId != null && navigator.geolocation) { navigator.geolocation.clearWatch(navWatchId); navWatchId = null; }
       if (navRotaCtrl) { try { navRotaCtrl.abort(); } catch (e) { } navRotaCtrl = null; }
       if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) { } }
+      configurarInteracoesNavegacao(false);
+      navRumoAtual = null; navUltimoGpsFix = null;
+      atualizarGiroMapa();
       $('navPainel').hidden = true;
       $('btnNavegar').textContent = 'Navegar até o veículo';
       navUltimaEtapa = -1; navUltimoAviso = {};
@@ -1434,8 +1430,34 @@
       b.classList.toggle('primary', !!ligado);
       b.hidden = !cfg.mostrarRota || navegando;
     }
+    var SETA_CELULAR_HTML =
+      '<div class="seta-celular" style="--rumo:0deg">' +
+      '<svg viewBox="0 0 32 32" aria-hidden="true">' +
+      '<path d="M16 2.5 L27 29 L16 22.5 L5 29 Z" fill="#22c55e" stroke="#fff" ' +
+      'stroke-width="2.2" stroke-linejoin="round"/></svg></div>';
+    function atualizarSetaCelular() {
+      if (!marcadorCelular) return;
+      var el = marcadorCelular.getElement();
+      var seta = el && el.querySelector('.seta-celular');
+      if (seta) seta.style.setProperty('--rumo', Math.round(navRumoAtual || 0) + 'deg');
+    }
+    function atualizarGiroMapa() {
+      var wrap = document.querySelector('.map-wrap'), el = $('mapa');
+      var ativo = !!navegando && navRumoAtual != null && !!wrap && !!el;
+      if (ativo !== mapaGirando) {
+        mapaGirando = ativo;
+        wrap.classList.toggle('mapa-girando', ativo);
+        if (mapa) {
+          // Compensa a escala visual de 1,45x (~0,5 de zoom) para o enquadramento ficar igual.
+          var z = mapa.getZoom();
+          mapa.setZoom(ativo ? Math.max(15, z - 0.5) : Math.min(18, z + 0.5), { animate: false });
+        }
+      }
+      if (el) el.style.setProperty('--mapa-giro', ativo ? (-Math.round(navRumoAtual) + 'deg') : '0deg');
+      atualizarSetaCelular();
+    }
     function initMapa() {
-      mapa = L.map('mapa', { zoomControl: true }).setView([-5.08655, -42.689137], 16);
+      mapa = L.map('mapa', { zoomControl: true, zoomSnap: 0.25 }).setView([-5.08655, -42.689137], 16);
       mapa._seguirVeiculo = true;
       atualizarBotaoSeguir();
       aplicarEstiloMapa();
@@ -1445,16 +1467,64 @@
         icon: L.divIcon({ className: 'meu-marker', html: '<div class="ponto"></div>', iconSize: [20, 20], iconAnchor: [10, 10] })
       }).addTo(mapa);
       marcadorCelular = L.marker([0, 0], {
-        icon: L.divIcon({ className: 'meu-marker', html: '<div class="ponto" style="background:var(--success);box-shadow:0 0 0 5px rgba(21,128,61,.20),0 2px 8px rgba(16,24,40,.28)"></div>', iconSize: [20, 20], iconAnchor: [10, 10] })
+        icon: L.divIcon({ className: 'meu-marker', html: SETA_CELULAR_HTML, iconSize: [30, 30], iconAnchor: [15, 15] })
       });
     }
     function atualizarCelularNoMapa(d) {
       if (!mapa || !marcadorCelular || !d || d.lat == null || d.lng == null) return;
-      posicaoCelular = { lat: Number(d.lat), lng: Number(d.lng) };
+      posicaoCelular = {
+        lat: Number(d.lat), lng: Number(d.lng),
+        precisao: d.precisao != null ? Number(d.precisao) : (posicaoCelular && posicaoCelular.precisao),
+        heading: d.heading != null && isFinite(Number(d.heading)) ? Number(d.heading) : (posicaoCelular && posicaoCelular.heading),
+        velocidade: d.velocidade != null ? Number(d.velocidade) : (posicaoCelular && posicaoCelular.velocidade),
+        recebidoEm: Date.now()
+      };
       marcadorCelular.setLatLng([d.lat, d.lng]);
       if (!mapa.hasLayer(marcadorCelular)) marcadorCelular.addTo(mapa);
+      atualizarSetaCelular();
       var quando = new Date(d.recebidoEm || d.hora || Date.now());
       marcadorCelular.bindPopup('<b>Você (celular)</b><br>' + esc(isNaN(quando.getTime()) ? '' : quando.toLocaleString('pt-BR')));
+    }
+    function suavizarRumo(antigo, novo) {
+      if (antigo == null || !isFinite(antigo)) return novo;
+      var diff = ((novo - antigo + 540) % 360) - 180;
+      return (antigo + diff * (Math.abs(diff) > 60 ? 0.8 : 0.35) + 360) % 360;
+    }
+    function rumoDoMovimento(antes, depois) {
+      if (!antes || !depois || distanciaMetros(antes, depois) < 3) return null;
+      return rumoEntre([antes.lat, antes.lng], [depois.lat, depois.lng]);
+    }
+    // Recebe cada fix do GPS durante a navegação (watchPosition + leitura forçada a cada 2s).
+    function registrarGpsNavegacao(p) {
+      if (!navegando || !p || !p.coords) return;
+      if (navAvisoTimer) { clearTimeout(navAvisoTimer); navAvisoTimer = null; }
+      navGpsHora = Date.now();
+      var d = {
+        lat: p.coords.latitude, lng: p.coords.longitude,
+        precisao: p.coords.accuracy, velocidade: p.coords.speed,
+        heading: p.coords.heading, hora: new Date(p.timestamp || Date.now()).toISOString()
+      };
+      var novoRumo = (d.heading != null && isFinite(Number(d.heading)))
+        ? Number(d.heading)
+        : ((d.velocidade == null || d.velocidade > 0.8) ? rumoDoMovimento(navUltimoGpsFix, d) : null);
+      // Parado, mantém a última direção: evita o mapa girar sem motivo.
+      if (novoRumo != null && (d.velocidade == null || d.velocidade > 1.2 || navRumoAtual == null)) {
+        navRumoAtual = suavizarRumo(navRumoAtual, novoRumo);
+      }
+      atualizarCelularNoMapa(d);
+      // Câmera acompanha em tempo real assim que há deslocamento perceptível.
+      if (!navUltimaPosicao || distanciaMetros(navUltimaPosicao, d) > 4) {
+        navUltimaPosicao = d;
+        if (mapa) mapa.setView([d.lat, d.lng], mapa.getZoom(), { animate: false });
+      }
+      atualizarGiroMapa();
+      atualizarRotaComGPS(false);
+      navUltimoGpsFix = d;
+    }
+    function configurarInteracoesNavegacao(ativo) {
+      if (!mapa) return;
+      var metodos = ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom', 'boxZoom', 'keyboard'];
+      metodos.forEach(function (m) { if (mapa[m]) { if (ativo) mapa[m].disable(); else mapa[m].enable(); } });
     }
     function carregarLocalizacaoCelular() {
       if (navegando) return; // durante a navegação o GPS local manda
@@ -1569,7 +1639,11 @@
       el.className = ''; el.textContent = 'Lendo a localização...';
       navigator.geolocation.getCurrentPosition(function (p) {
         if (p.coords.heading != null && isFinite(Number(p.coords.heading))) rumoCelular = Number(p.coords.heading);
-        var dados = { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy, hora: new Date(p.timestamp).toISOString() };
+        var dados = {
+          lat: p.coords.latitude, lng: p.coords.longitude,
+          precisao: p.coords.accuracy, heading: p.coords.heading,
+          velocidade: p.coords.speed, hora: new Date(p.timestamp).toISOString()
+        };
         fetch('/api/celular', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
@@ -1589,8 +1663,12 @@
               $('enviarLocalizacao').checked = true;
               salvarCfg();
             }
-            atualizarCelularNoMapa({ lat: dados.lat, lng: dados.lng, recebidoEm: dados.hora });
-            atualizarRota(false);
+            // Durante a navegação o watchPosition local manda; não sobrescreve o GPS fresco
+            // com a posição que foi enviada ao servidor (pode estar alguns segundos atrasada).
+            if (!navegando) {
+              atualizarCelularNoMapa({ lat: dados.lat, lng: dados.lng, precisao: dados.precisao, heading: dados.heading, recebidoEm: dados.hora });
+              atualizarRota(false);
+            }
           })
           .catch(function () { el.className = 'erro'; el.textContent = 'Não consegui enviar a localização.'; });
       }, function (e) {
@@ -2716,8 +2794,10 @@
     };
     $('navCentralizar').onclick = function () {
       if (!mapa || !posicaoCelular) return;
-      mapa.setView([posicaoCelular.lat, posicaoCelular.lng], Math.min(Math.max(mapa.getZoom(), 17), 18), { animate: false });
+      mapa.setView([posicaoCelular.lat, posicaoCelular.lng], mapa.getZoom(), { animate: false });
     };
+    $('navZoomIn').onclick = function () { if (mapa) mapa.setZoom(Math.min(18, mapa.getZoom() + 0.5), { animate: false }); };
+    $('navZoomOut').onclick = function () { if (mapa) mapa.setZoom(Math.max(15, mapa.getZoom() - 0.5), { animate: false }); };
     $('btnLinkOriginal').onclick = function () {
       var c = casoAtual(); if (c && c.link) window.open(c.link, '_blank', 'noopener');
     };

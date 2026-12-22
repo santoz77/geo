@@ -316,8 +316,21 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow:
 }
 .nav-acoes-sec { display: flex; gap: 7px; }
 .nav-acoes-sec button { flex: 1; font-size: 11.5px; padding: 8px 8px; min-height: 38px; }
+.nav-acoes-sec button.nav-zoom { flex: 0 0 38px; font-size: 19px; font-weight: 900; padding: 4px 0; }
 .nav-direct { border-color: rgba(37, 211, 102, .55) !important; color: #6ef2a0 !important; font-weight: 800; }
 .mapa-actions button.nav-direct { flex: 1 1 45%; }
+
+/* Mapa giratório na navegação: a escala extra cobre os cantos em qualquer ângulo. */
+#mapa { --mapa-giro: 0deg; transform-origin: center center; transition: transform .55s ease-out; }
+.map-wrap.mapa-girando #mapa { transform: rotate(var(--mapa-giro)) scale(1.45); }
+.map-wrap.mapa-girando .leaflet-control-zoom { display: none; }
+.seta-celular {
+  width: 30px; height: 30px;
+  transform: rotate(var(--rumo, 0deg));
+  transition: transform .3s ease-out;
+  filter: drop-shadow(0 2px 6px rgba(0,0,0,.6));
+}
+.seta-celular svg { display: block; width: 100%; height: 100%; }
 .status-stack { margin-top: 12px; display: grid; gap: 7px; }
 .ignicao-badge {
   display: flex; align-items: center; justify-content: center; gap: 8px;
