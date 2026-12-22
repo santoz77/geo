@@ -979,6 +979,7 @@
       navGpsHora = 0; navUltimaPosicao = null; navUltimoGpsFix = null;
       navRumoAtual = null;
       atualizarGiroMapa();
+      centralizarMapaNoCelular();
       navUltimaEtapa = -1; navUltimoAviso = {};
       $('navPainel').hidden = false;
       $('btnNavegar').textContent = 'Sair da navegação';
@@ -986,7 +987,11 @@
       atualizarGuiado();
       atualizarBotaoSeguir();
       if (navStatusTimer) clearInterval(navStatusTimer);
-      navStatusTimer = setInterval(function () { if (navegando) atualizarGuiado(); }, 5000);
+      navStatusTimer = setInterval(function () {
+        if (!navegando) return;
+        atualizarGuiado();
+        centralizarMapaNoCelular();
+      }, 5000);
       if (navAvisoTimer) clearTimeout(navAvisoTimer);
       navAvisoTimer = setTimeout(function () {
         if (navegando && !posicaoCelular) {
@@ -1416,6 +1421,16 @@
       var c = casoAtual();
       return c && c.historico.length ? c.historico[c.historico.length - 1] : null;
     }
+    // Na navegação o centro do mapa é sempre a posição do celular (seta),
+    // nunca a do veículo. Só reposiciona quando há desvio real do centro.
+    function centralizarMapaNoCelular() {
+      if (!mapa || !posicaoCelular) return;
+      var alvo = L.latLng(posicaoCelular.lat, posicaoCelular.lng);
+      var centro = mapa.getCenter();
+      if (!centro || centro.distanceTo(alvo) > 5) {
+        mapa.setView(alvo, mapa.getZoom(), { animate: false });
+      }
+    }
     function centrarNoVeiculo(zoom) {
       var p = veiculoAtual();
       if (!mapa || !p) return;
@@ -1512,11 +1527,8 @@
         navRumoAtual = suavizarRumo(navRumoAtual, novoRumo);
       }
       atualizarCelularNoMapa(d);
-      // Câmera acompanha em tempo real assim que há deslocamento perceptível.
-      if (!navUltimaPosicao || distanciaMetros(navUltimaPosicao, d) > 4) {
-        navUltimaPosicao = d;
-        if (mapa) mapa.setView([d.lat, d.lng], mapa.getZoom(), { animate: false });
-      }
+      navUltimaPosicao = d;
+      centralizarMapaNoCelular();
       atualizarGiroMapa();
       atualizarRotaComGPS(false);
       navUltimoGpsFix = d;
@@ -1739,10 +1751,15 @@
       marcador.setLatLng(ult);
       atualizarIconeVeiculo(c.historico);
       marcador.bindPopup('<b>' + esc(c.placa || 'Veículo') + '</b><br>' + esc(ultimo.endereco) + '<br>' + esc(formatarData(ultimo.eventDate)));
+      if (navegando) {
+        // Navegação: o foco é o celular, não o veículo — nem no 1º ponto nem nas atualizações.
+        centralizarMapaNoCelular();
+        return;
+      }
       if (!mapa._ajustado || pts.length === 1) {
         mapa.setView(ult, 16);
         mapa._ajustado = true;
-      } else if (!navegando && mapa._seguirVeiculo !== false) {
+      } else if (mapa._seguirVeiculo !== false) {
         // Sem linha de trajeto, mantenha o foco no veículo. A rota do celular
         // ajusta o enquadramento por conta própria quando está ativa.
         centrarNoVeiculo();
@@ -1770,7 +1787,9 @@
       txt += dados.reta ? ' (linha reta — serviço de rotas indisponível)'
         : ' · atualizada ' + new Date(dados.hora).toLocaleTimeString('pt-BR');
       b.textContent = txt;
-      if (!navegando && !mapa._rotaAjustada && dados.pontos.length > 1) {
+      if (navegando) {
+        centralizarMapaNoCelular();
+      } else if (!mapa._rotaAjustada && dados.pontos.length > 1) {
         if (mapa._seguirVeiculo !== false) centrarNoVeiculo(16);
         else mapa.fitBounds(L.latLngBounds(dados.pontos).pad(0.15), { maxZoom: 16 });
         mapa._rotaAjustada = true;
