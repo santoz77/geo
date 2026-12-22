@@ -528,13 +528,13 @@ tbody tr:hover { background: var(--surface-2); }
   50% { box-shadow: 0 0 0 11px rgba(47,125,255,.05), 0 2px 8px rgba(0,0,0,.35); }
 }
 .veiculo-marker {
-  width: 40px; height: 52px;
-  background: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='52' viewBox='0 0 40 52'%3E%3Cpolygon points='20,0 40,26 40,52 20,36 0,52' fill='%23ff6b6b'/%3E%3C/svg%3E") no-repeat center/cover;
-  position: relative;
-  margin: -20px 0 0 -20px;
-  transform: rotate(var(--rumo)deg);
+  width: 28px; height: 28px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--accent); color: #175ec9;
+  display: grid; place-items: center; font-size: 13px; line-height: 1;
+  box-shadow: 0 3px 10px rgba(0,0,0,.32), 0 0 0 5px rgba(47,125,255,.16);
+  transform: rotate(var(--rumo, 0deg)); transition: transform .35s ease;
 }
-.meu-marker span { display: none; }
+.veiculo-marker span { display: block; transform: translateY(-1px); }
 .ponto-cluster {
   background: rgba(47,125,255,.18); border: 1.5px solid #fff; color: #175ec9;
   font-size: 10px; font-weight: 800; box-shadow: 0 2px 8px rgba(0,0,0,.25);
